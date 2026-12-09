@@ -4,8 +4,10 @@
 
 [node name="ReminderPopup" type="Window"]
 title = "Kuromi Check-In"
-size = Vector2i(370, 170)
+size = Vector2i(390, 178)
 visible = false
+borderless = true
+transparent = true
 unresizable = true
 always_on_top = true
 script = ExtResource("1_rem")
@@ -19,16 +21,20 @@ grow_vertical = 2
 
 [node name="VBox" type="VBoxContainer" parent="Bg"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="TopRow" type="HBoxContainer" parent="Bg/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
-[node name="Portrait" type="TextureRect" parent="Bg/VBox/TopRow"]
+[node name="PortraitCircle" type="PanelContainer" parent="Bg/VBox/TopRow"]
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Portrait" type="TextureRect" parent="Bg/VBox/TopRow/PortraitCircle"]
 texture_filter = 1
-custom_minimum_size = Vector2(64, 64)
 layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
@@ -38,10 +44,19 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="Headline" type="Label" parent="Bg/VBox/TopRow/TextCol"]
+[node name="HeadBar" type="HBoxContainer" parent="Bg/VBox/TopRow/TextCol"]
 layout_mode = 2
+
+[node name="Headline" type="Label" parent="Bg/VBox/TopRow/TextCol/HeadBar"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 15
 text = "Kuromi Check-In!"
+
+[node name="CloseBtn" type="Button" parent="Bg/VBox/TopRow/TextCol/HeadBar"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+text = "✕"
 
 [node name="Body" type="Label" parent="Bg/VBox/TopRow/TextCol"]
 layout_mode = 2

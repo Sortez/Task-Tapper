@@ -64,6 +64,7 @@ var _alternate_hands: bool = true
 var _costume: String = "classic"
 var _counter_deco: String = "match_costume"
 var _window_size: int = 256
+var _presets: Array = [null, null, null, null, null]
 
 var _tasks: Array[Dictionary] = []
 var _next_task_seq: int = 1
@@ -168,6 +169,8 @@ func _sync_tray_menu() -> void:
 func _connect_ui_signals() -> void:
 	hub_window.costume_selected.connect(_set_costume)
 	hub_window.counter_deco_selected.connect(_set_counter_deco)
+	hub_window.preset_clicked.connect(_on_preset_clicked)
+	hub_window.preset_cleared.connect(_on_preset_cleared)
 	hub_window.size_selected.connect(_resize_window)
 	hub_window.always_on_top_toggled.connect(func(enabled: bool):
 		_always_on_top = enabled
@@ -466,6 +469,37 @@ func _set_counter_deco(deco_id: String) -> void:
 	_refresh_hub_if_visible()
 
 
+func _on_preset_clicked(slot_idx: int) -> void:
+	if slot_idx < 0 or slot_idx >= _presets.size():
+		return
+	var slot = _presets[slot_idx]
+	if slot is Dictionary:
+		var cid: String = str(slot.get("costume", "classic"))
+		var did: String = str(slot.get("counter_deco", "match_costume"))
+		if TaskTapperData.COSTUMES.has(cid):
+			_costume = cid
+		if TaskTapperData.COUNTER_DECORATIONS.has(did):
+			_counter_deco = did
+		_apply_current_pose_texture()
+		_apply_badge_theme()
+		_update_tray_icon()
+	else:
+		_presets[slot_idx] = {
+			"costume": _costume,
+			"counter_deco": _counter_deco,
+		}
+	_save_settings()
+	_refresh_hub_if_visible()
+
+
+func _on_preset_cleared(slot_idx: int) -> void:
+	if slot_idx < 0 or slot_idx >= _presets.size():
+		return
+	_presets[slot_idx] = null
+	_save_settings()
+	_refresh_hub_if_visible()
+
+
 func _play_tap_bounce() -> void:
 	sprite.pivot_offset = size * 0.5
 	if _bounce_tween != null and _bounce_tween.is_running():
@@ -553,6 +587,7 @@ func _build_state_snapshot() -> Dictionary:
 		"costume": _costume,
 		"counter_deco": _counter_deco,
 		"window_size": _window_size,
+		"presets": _presets.duplicate(true),
 		"tasks": _tasks.duplicate(true),
 		"idle_prompt_sec": _idle_prompt_timer,
 	}
@@ -634,6 +669,18 @@ func _load_settings() -> void:
 
 		_window_size = clampi(int(cfg.get_value("ui", "window_size", 256)), MIN_SIZE, MAX_SIZE)
 
+		var raw_presets = cfg.get_value("ui", "presets", [])
+		if raw_presets is Array:
+			for i in range(mini(raw_presets.size(), 5)):
+				var p = raw_presets[i]
+				if p is Dictionary:
+					_presets[i] = {
+						"costume": str(p.get("costume", "classic")),
+						"counter_deco": str(p.get("counter_deco", "match_costume")),
+					}
+				else:
+					_presets[i] = null
+
 		var raw_tasks = cfg.get_value("tasks", "items", [])
 		if raw_tasks is Array:
 			_tasks.clear()
@@ -668,6 +715,7 @@ func _save_settings() -> void:
 	cfg.set_value("ui", "costume", _costume)
 	cfg.set_value("ui", "counter_deco", _counter_deco)
 	cfg.set_value("ui", "window_size", _window_size)
+	cfg.set_value("ui", "presets", _presets)
 	if DisplayServer.get_name() != "headless":
 		cfg.set_value("ui", "window_pos", get_window().position)
 	cfg.set_value("tasks", "items", _tasks)
