@@ -2,17 +2,19 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::fs;
+use std::path::PathBuf;
 use std::ptr::copy_nonoverlapping;
 use std::sync::atomic::{AtomicIsize, Ordering};
 
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageFormat, RgbaImage};
-use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows::core::{w, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, TRUE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject, AC_SRC_ALPHA,
-    AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP,
-    HDC,
+    CreateBitmap, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject,
+    AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS,
+    HBITMAP, HDC,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -27,16 +29,22 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_Q, VK_R, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_S, VK_SPACE,
     VK_SUBTRACT, VK_T, VK_TAB, VK_U, VK_UP, VK_V, VK_W, VK_X, VK_Y, VK_Z,
 };
+use windows::Win32::UI::Shell::{
+    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CallNextHookEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-    DispatchMessageW, GetCursorPos, GetMessageW, GetWindowLongPtrW, PostMessageW, PostQuitMessage,
-    RegisterClassW, SendMessageW, SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos,
-    SetWindowsHookExW, SystemParametersInfoW, TrackPopupMenu, TranslateMessage,
-    UnhookWindowsHookEx, UpdateLayeredWindow, GWLP_USERDATA, HHOOK, HTCAPTION, HWND_NOTOPMOST,
-    HWND_TOPMOST, KBDLLHOOKSTRUCT, KF_UP, MF_CHECKED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG,
-    SPI_GETWORKAREA, SWP_NOMOVE, SWP_NOSIZE, TPM_RIGHTBUTTON, ULW_ALPHA, WH_KEYBOARD_LL,
-    WM_APP, WM_COMMAND, WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_MOUSEWHEEL,
-    WM_NCLBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WNDCLASSW,
+    AppendMenuW, CallNextHookEx, CreateIconIndirect, CreatePopupMenu, CreateWindowExW,
+    DefWindowProcW, DestroyIcon, DestroyMenu, DispatchMessageW, GetCursorPos, GetMessageW,
+    GetWindowLongPtrW, PostMessageW, PostQuitMessage, RegisterClassW, SendMessageW,
+    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW,
+    ShowWindow, SystemParametersInfoW, TrackPopupMenu, TranslateMessage, UnhookWindowsHookEx,
+    UpdateLayeredWindow, GWLP_USERDATA, HHOOK, HICON, HTCAPTION, HWND_NOTOPMOST, HWND_TOPMOST,
+    ICONINFO, KBDLLHOOKSTRUCT, KF_UP, MF_CHECKED, MF_DISABLED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
+    MF_UNCHECKED, MSG, SPI_GETWORKAREA, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOW,
+    TPM_RIGHTBUTTON, ULW_ALPHA, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP, WM_COMMAND, WM_CONTEXTMENU,
+    WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEWHEEL, WM_NCLBUTTONDOWN, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW,
     WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
 };
 
@@ -51,14 +59,29 @@ const SIZE_STEP: i32 = 32;
 
 const WM_APP_KEYDOWN: u32 = WM_APP + 1;
 const WM_APP_KEYUP: u32 = WM_APP + 2;
+const WM_APP_MOUSEDOWN: u32 = WM_APP + 3;
+const WM_APP_MOUSEUP: u32 = WM_APP + 4;
+const WM_APP_TRAY: u32 = WM_APP + 5;
+
 const TIMER_RELEASE_ID: usize = 1;
 const RELEASE_HOLD_MS: u32 = 80;
+const TRAY_ICON_ID: u32 = 1;
 
+// Synthetic input IDs for mouse buttons so they don't collide with Win32 VK_* codes (0..=255).
+const INPUT_MOUSE_LEFT: u32 = 0x10001;
+const INPUT_MOUSE_RIGHT: u32 = 0x10002;
+const INPUT_MOUSE_MIDDLE: u32 = 0x10003;
+const INPUT_MOUSE_X: u32 = 0x10004;
+
+const CMD_COUNT_HEADER: usize = 1000;
 const CMD_ALWAYS_ON_TOP: usize = 1001;
 const CMD_SIZE_SMALL: usize = 1002;
 const CMD_SIZE_MEDIUM: usize = 1003;
 const CMD_SIZE_LARGE: usize = 1004;
 const CMD_EXIT: usize = 1005;
+const CMD_TOGGLE_VISIBLE: usize = 1006;
+const CMD_TOGGLE_COUNTER: usize = 1007;
+const CMD_RESET_COUNTER: usize = 1008;
 
 static HOOK_TARGET_HWND: AtomicIsize = AtomicIsize::new(0);
 
@@ -224,31 +247,264 @@ fn classify_key(vk: u32, space_toggle: &mut bool) -> Pose {
     }
 }
 
+/// Maps a synthetic mouse button ID to the paw Kuromi should use.
+fn classify_mouse_button(input_id: u32, toggle: &mut bool) -> Pose {
+    match input_id {
+        INPUT_MOUSE_LEFT => Pose::RightHand,
+        INPUT_MOUSE_RIGHT => Pose::LeftHand,
+        _ => {
+            *toggle = !*toggle;
+            if *toggle {
+                Pose::RightHand
+            } else {
+                Pose::LeftHand
+            }
+        }
+    }
+}
+
+fn count_file_path() -> Option<PathBuf> {
+    std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .map(|p| p.join("Task-Tapper").join("count.txt"))
+}
+
+fn load_tap_count() -> u64 {
+    let Some(path) = count_file_path() else {
+        return 0;
+    };
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+}
+
+fn save_tap_count(count: u64) {
+    let Some(path) = count_file_path() else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(path, count.to_string());
+}
+
+fn format_count(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (idx, ch) in s.chars().rev().enumerate() {
+        if idx > 0 && idx % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out.chars().rev().collect()
+}
+
+fn glyph_5x7(ch: char) -> [u8; 7] {
+    match ch {
+        '0' => [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
+        '1' => [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
+        '2' => [0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111],
+        '3' => [0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110],
+        '4' => [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
+        '5' => [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
+        '6' => [0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110],
+        '7' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
+        '8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
+        '9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100],
+        ',' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00110, 0b00110, 0b01100],
+        _ => [0; 7],
+    }
+}
+
+#[inline]
+fn put_premul_px(buf: &mut [u8], size: u32, x: i32, y: i32, r: u8, g: u8, b: u8, a: u8) {
+    if x < 0 || y < 0 || x >= size as i32 || y >= size as i32 {
+        return;
+    }
+    let idx = ((y as u32 * size + x as u32) * 4) as usize;
+    let a16 = a as u16;
+    buf[idx] = ((b as u16 * a16) / 255) as u8;
+    buf[idx + 1] = ((g as u16 * a16) / 255) as u8;
+    buf[idx + 2] = ((r as u16 * a16) / 255) as u8;
+    buf[idx + 3] = a;
+}
+
+/// Draws a crisp Kuromi-themed pixel-art counter pill centered below the keyboard.
+fn draw_counter_overlay(bgra: &mut [u8], size: u32, count: u64) {
+    let text = format_count(count);
+    let scale: i32 = if size < 224 {
+        1
+    } else if size < 384 {
+        2
+    } else {
+        3
+    };
+
+    let chars: Vec<char> = text.chars().collect();
+    let glyph_w = 5 * scale;
+    let glyph_h = 7 * scale;
+    let char_gap = scale;
+    let text_w = (chars.len() as i32) * glyph_w + ((chars.len() as i32 - 1).max(0)) * char_gap;
+
+    let pad_x = 4 * scale;
+    let pad_y = 2 * scale;
+    let border = scale;
+    let box_w = text_w + pad_x * 2 + border * 2;
+    let box_h = glyph_h + pad_y * 2 + border * 2;
+
+    let start_x = ((size as i32) - box_w) / 2;
+    let start_y = (size as i32) - box_h - 2;
+
+    for dy in 0..box_h {
+        for dx in 0..box_w {
+            let is_border =
+                dx < border || dx >= box_w - border || dy < border || dy >= box_h - border;
+            if is_border {
+                // Dark purple-black Kuromi outline
+                put_premul_px(bgra, size, start_x + dx, start_y + dy, 42, 33, 53, 255);
+            } else {
+                // Deep charcoal-plum fill
+                put_premul_px(bgra, size, start_x + dx, start_y + dy, 30, 24, 40, 235);
+            }
+        }
+    }
+
+    let mut cur_x = start_x + border + pad_x;
+    let text_y = start_y + border + pad_y;
+    for ch in chars {
+        let rows = glyph_5x7(ch);
+        for (ry, row_bits) in rows.iter().enumerate() {
+            for rx in 0..5 {
+                if (row_bits >> (4 - rx)) & 1 == 1 {
+                    for sy in 0..scale {
+                        for sx in 0..scale {
+                            put_premul_px(
+                                bgra,
+                                size,
+                                cur_x + (rx as i32) * scale + sx,
+                                text_y + (ry as i32) * scale + sy,
+                                255,
+                                214,
+                                235,
+                                255,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        cur_x += glyph_w + char_gap;
+    }
+}
+
+fn create_tray_icon(idle_src: &DynamicImage) -> windows::core::Result<HICON> {
+    let head = idle_src
+        .crop_imm(192, 150, 640, 640)
+        .resize_exact(32, 32, FilterType::Nearest)
+        .to_rgba8();
+    let bgra = rgba_to_premultiplied_bgra(&head);
+
+    unsafe {
+        let mem_dc = CreateCompatibleDC(None);
+        let bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: 32,
+                biHeight: -32,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let mut bits_ptr: *mut std::ffi::c_void = std::ptr::null_mut();
+        let color_bmp = CreateDIBSection(mem_dc, &bmi, DIB_RGB_COLORS, &mut bits_ptr, None, 0)?;
+        if !bits_ptr.is_null() {
+            copy_nonoverlapping(bgra.as_ptr(), bits_ptr as *mut u8, bgra.len());
+        }
+
+        let mask_bmp = CreateBitmap(32, 32, 1, 1, None);
+        let info = ICONINFO {
+            fIcon: TRUE,
+            xHotspot: 0,
+            yHotspot: 0,
+            hbmMask: mask_bmp,
+            hbmColor: color_bmp,
+        };
+        let icon = CreateIconIndirect(&info)?;
+
+        let _ = DeleteObject(color_bmp);
+        let _ = DeleteObject(mask_bmp);
+        let _ = DeleteDC(mem_dc);
+        Ok(icon)
+    }
+}
+
+fn make_notify_icon_data(hwnd: HWND, icon: HICON) -> NOTIFYICONDATAW {
+    let mut nid = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: TRAY_ICON_ID,
+        uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
+        uCallbackMessage: WM_APP_TRAY,
+        hIcon: icon,
+        ..Default::default()
+    };
+    let tip = "Task-Tapper (Kuromi)";
+    let wide: Vec<u16> = tip.encode_utf16().chain(std::iter::once(0)).collect();
+    let len = wide.len().min(nid.szTip.len());
+    nid.szTip[..len].copy_from_slice(&wide[..len]);
+    nid
+}
+
 struct AppState {
     sprites: SpriteSet,
     pose: Pose,
-    pressed_keys: HashSet<u32>,
+    pressed_inputs: HashSet<u32>,
     space_toggle: bool,
     always_on_top: bool,
-    hook: HHOOK,
+    visible: bool,
+    show_counter: bool,
+    tap_count: u64,
+    keyboard_hook: HHOOK,
+    mouse_hook: HHOOK,
+    tray_icon: HICON,
 }
 
 impl AppState {
-    fn new(sprites: SpriteSet) -> Self {
+    fn new(sprites: SpriteSet, tap_count: u64, tray_icon: HICON) -> Self {
         Self {
             sprites,
             pose: Pose::Idle,
-            pressed_keys: HashSet::new(),
+            pressed_inputs: HashSet::new(),
             space_toggle: false,
             always_on_top: true,
-            hook: HHOOK::default(),
+            visible: true,
+            show_counter: true,
+            tap_count,
+            keyboard_hook: HHOOK::default(),
+            mouse_hook: HHOOK::default(),
+            tray_icon,
         }
     }
 }
 
 fn render_layered_window(hwnd: HWND, state: &AppState) {
-    let size = state.sprites.size as i32;
-    let bgra = state.sprites.frame_bytes(state.pose);
+    let size = state.sprites.size;
+    let size_i = size as i32;
+    let base_bgra = state.sprites.frame_bytes(state.pose);
+    let mut composed;
+    let bgra: &[u8] = if state.show_counter {
+        composed = base_bgra.to_vec();
+        draw_counter_overlay(&mut composed, size, state.tap_count);
+        &composed
+    } else {
+        base_bgra
+    };
 
     unsafe {
         let mem_dc: HDC = CreateCompatibleDC(None);
@@ -259,9 +515,9 @@ fn render_layered_window(hwnd: HWND, state: &AppState) {
         let bmi = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: size,
+                biWidth: size_i,
                 // Negative height defines a top-down DIB so pixels render right-side up.
-                biHeight: -size,
+                biHeight: -size_i,
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
@@ -271,7 +527,9 @@ fn render_layered_window(hwnd: HWND, state: &AppState) {
         };
 
         let mut bits_ptr: *mut std::ffi::c_void = std::ptr::null_mut();
-        let Ok(hbmp): Result<HBITMAP, _> = CreateDIBSection(mem_dc, &bmi, DIB_RGB_COLORS, &mut bits_ptr, None, 0) else {
+        let Ok(hbmp): Result<HBITMAP, _> =
+            CreateDIBSection(mem_dc, &bmi, DIB_RGB_COLORS, &mut bits_ptr, None, 0)
+        else {
             let _ = DeleteDC(mem_dc);
             return;
         };
@@ -281,7 +539,10 @@ fn render_layered_window(hwnd: HWND, state: &AppState) {
         }
 
         let old_obj = SelectObject(mem_dc, hbmp);
-        let wnd_size = SIZE { cx: size, cy: size };
+        let wnd_size = SIZE {
+            cx: size_i,
+            cy: size_i,
+        };
         let pt_src = POINT { x: 0, y: 0 };
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
@@ -322,7 +583,7 @@ fn apply_resize(hwnd: HWND, state: &mut AppState, new_size: u32) {
             0,
             clamped as i32,
             clamped as i32,
-            SWP_NOMOVE | windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER,
+            SWP_NOMOVE | SWP_NOZORDER,
         );
     }
     render_layered_window(hwnd, state);
@@ -334,7 +595,22 @@ fn show_context_menu(hwnd: HWND, state: &AppState) {
             return;
         };
 
+        let count_label = HSTRING::from(format!("Taps: {}", format_count(state.tap_count)));
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING | MF_GRAYED | MF_DISABLED,
+            CMD_COUNT_HEADER,
+            &count_label,
+        );
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+
+        let vis_flags = MF_STRING | if state.visible { MF_CHECKED } else { MF_UNCHECKED };
+        let cnt_flags = MF_STRING | if state.show_counter { MF_CHECKED } else { MF_UNCHECKED };
         let top_flags = MF_STRING | if state.always_on_top { MF_CHECKED } else { MF_UNCHECKED };
+
+        let _ = AppendMenuW(menu, vis_flags, CMD_TOGGLE_VISIBLE, w!("Show Kuromi"));
+        let _ = AppendMenuW(menu, cnt_flags, CMD_TOGGLE_COUNTER, w!("Show Counter"));
+        let _ = AppendMenuW(menu, MF_STRING, CMD_RESET_COUNTER, w!("Reset Counter"));
         let _ = AppendMenuW(menu, top_flags, CMD_ALWAYS_ON_TOP, w!("Always on Top"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
 
@@ -385,6 +661,50 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LP
     CallNextHookEx(None, code, wparam, lparam)
 }
 
+unsafe extern "system" fn ll_mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 {
+        let target = HOOK_TARGET_HWND.load(Ordering::Relaxed);
+        if target != 0 {
+            let msg = wparam.0 as u32;
+            let (is_down, input_id) = match msg {
+                WM_LBUTTONDOWN => (Some(true), INPUT_MOUSE_LEFT),
+                WM_LBUTTONUP => (Some(false), INPUT_MOUSE_LEFT),
+                WM_RBUTTONDOWN => (Some(true), INPUT_MOUSE_RIGHT),
+                WM_RBUTTONUP => (Some(false), INPUT_MOUSE_RIGHT),
+                WM_MBUTTONDOWN => (Some(true), INPUT_MOUSE_MIDDLE),
+                WM_MBUTTONUP => (Some(false), INPUT_MOUSE_MIDDLE),
+                WM_XBUTTONDOWN => (Some(true), INPUT_MOUSE_X),
+                WM_XBUTTONUP => (Some(false), INPUT_MOUSE_X),
+                _ => (None, 0),
+            };
+            if let Some(down) = is_down {
+                let app_msg = if down { WM_APP_MOUSEDOWN } else { WM_APP_MOUSEUP };
+                let _ = PostMessageW(
+                    HWND(target as *mut _),
+                    app_msg,
+                    WPARAM(input_id as usize),
+                    LPARAM(0),
+                );
+            }
+        }
+    }
+    CallNextHookEx(None, code, wparam, lparam)
+}
+
+fn record_tap(hwnd: HWND, state: &mut AppState, input_id: u32, next_pose: Pose) {
+    if state.pressed_inputs.insert(input_id) {
+        state.tap_count = state.tap_count.saturating_add(1);
+        if state.tap_count % 25 == 0 {
+            save_tap_count(state.tap_count);
+        }
+        state.pose = next_pose;
+        render_layered_window(hwnd, state);
+        unsafe {
+            let _ = SetTimer(hwnd, TIMER_RELEASE_ID, RELEASE_HOLD_MS, None);
+        }
+    }
+}
+
 unsafe extern "system" fn wnd_proc(
     hwnd: HWND,
     msg: u32,
@@ -402,19 +722,22 @@ unsafe extern "system" fn wnd_proc(
         WM_APP_KEYDOWN => {
             let vk = wparam.0 as u32;
             let mut state = state_cell.borrow_mut();
-            if state.pressed_keys.insert(vk) {
-                let next_pose = classify_key(vk, &mut state.space_toggle);
-                state.pose = next_pose;
-                render_layered_window(hwnd, &state);
-                let _ = SetTimer(hwnd, TIMER_RELEASE_ID, RELEASE_HOLD_MS, None);
-            }
+            let next_pose = classify_key(vk, &mut state.space_toggle);
+            record_tap(hwnd, &mut state, vk, next_pose);
             LRESULT(0)
         }
-        WM_APP_KEYUP => {
-            let vk = wparam.0 as u32;
+        WM_APP_MOUSEDOWN => {
+            let input_id = wparam.0 as u32;
             let mut state = state_cell.borrow_mut();
-            state.pressed_keys.remove(&vk);
-            if state.pressed_keys.is_empty() {
+            let next_pose = classify_mouse_button(input_id, &mut state.space_toggle);
+            record_tap(hwnd, &mut state, input_id, next_pose);
+            LRESULT(0)
+        }
+        WM_APP_KEYUP | WM_APP_MOUSEUP => {
+            let input_id = wparam.0 as u32;
+            let mut state = state_cell.borrow_mut();
+            state.pressed_inputs.remove(&input_id);
+            if state.pressed_inputs.is_empty() {
                 let _ = SetTimer(hwnd, TIMER_RELEASE_ID, RELEASE_HOLD_MS, None);
             }
             LRESULT(0)
@@ -422,7 +745,7 @@ unsafe extern "system" fn wnd_proc(
         WM_TIMER => {
             if wparam.0 == TIMER_RELEASE_ID {
                 let mut state = state_cell.borrow_mut();
-                if state.pressed_keys.is_empty() && state.pose != Pose::Idle {
+                if state.pressed_inputs.is_empty() && state.pose != Pose::Idle {
                     state.pose = Pose::Idle;
                     render_layered_window(hwnd, &state);
                 }
@@ -438,7 +761,11 @@ unsafe extern "system" fn wnd_proc(
             let delta = ((wparam.0 >> 16) as i16) as i32;
             let mut state = state_cell.borrow_mut();
             let cur = state.sprites.size as i32;
-            let next = if delta > 0 { cur + SIZE_STEP } else { cur - SIZE_STEP };
+            let next = if delta > 0 {
+                cur + SIZE_STEP
+            } else {
+                cur - SIZE_STEP
+            };
             apply_resize(hwnd, &mut state, next.max(MIN_SIZE as i32) as u32);
             LRESULT(0)
         }
@@ -447,9 +774,40 @@ unsafe extern "system" fn wnd_proc(
             show_context_menu(hwnd, &state);
             LRESULT(0)
         }
+        WM_APP_TRAY => {
+            let event = lparam.0 as u32;
+            if event == WM_RBUTTONUP || event == WM_CONTEXTMENU {
+                let state = state_cell.borrow();
+                show_context_menu(hwnd, &state);
+            } else if event == WM_LBUTTONUP || event == WM_LBUTTONDBLCLK {
+                let mut state = state_cell.borrow_mut();
+                state.visible = !state.visible;
+                let _ = ShowWindow(hwnd, if state.visible { SW_SHOW } else { SW_HIDE });
+                if state.visible {
+                    let _ = SetForegroundWindow(hwnd);
+                }
+            }
+            LRESULT(0)
+        }
         WM_COMMAND => {
             let cmd = wparam.0 & 0xFFFF;
             match cmd {
+                CMD_TOGGLE_VISIBLE => {
+                    let mut state = state_cell.borrow_mut();
+                    state.visible = !state.visible;
+                    let _ = ShowWindow(hwnd, if state.visible { SW_SHOW } else { SW_HIDE });
+                }
+                CMD_TOGGLE_COUNTER => {
+                    let mut state = state_cell.borrow_mut();
+                    state.show_counter = !state.show_counter;
+                    render_layered_window(hwnd, &state);
+                }
+                CMD_RESET_COUNTER => {
+                    let mut state = state_cell.borrow_mut();
+                    state.tap_count = 0;
+                    save_tap_count(0);
+                    render_layered_window(hwnd, &state);
+                }
                 CMD_ALWAYS_ON_TOP => {
                     let mut state = state_cell.borrow_mut();
                     state.always_on_top = !state.always_on_top;
@@ -473,16 +831,25 @@ unsafe extern "system" fn wnd_proc(
                     apply_resize(hwnd, &mut state, 384);
                 }
                 CMD_EXIT => {
-                    PostQuitMessage(0);
+                    let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd);
                 }
                 _ => {}
             }
             LRESULT(0)
         }
         WM_DESTROY => {
-            let hook = state_cell.borrow().hook;
-            if !hook.is_invalid() {
-                let _ = UnhookWindowsHookEx(hook);
+            let state = state_cell.borrow();
+            save_tap_count(state.tap_count);
+            if !state.keyboard_hook.is_invalid() {
+                let _ = UnhookWindowsHookEx(state.keyboard_hook);
+            }
+            if !state.mouse_hook.is_invalid() {
+                let _ = UnhookWindowsHookEx(state.mouse_hook);
+            }
+            if !state.tray_icon.is_invalid() {
+                let nid = make_notify_icon_data(hwnd, state.tray_icon);
+                let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
+                let _ = DestroyIcon(state.tray_icon);
             }
             HOOK_TARGET_HWND.store(0, Ordering::Relaxed);
             PostQuitMessage(0);
@@ -494,7 +861,9 @@ unsafe extern "system" fn wnd_proc(
 
 fn main() -> windows::core::Result<()> {
     let sprites = SpriteSet::load(DEFAULT_SIZE).expect("Failed to decode embedded Kuromi PNGs");
-    let state = Box::new(RefCell::new(AppState::new(sprites)));
+    let tray_icon = create_tray_icon(&sprites.idle_src)?;
+    let initial_count = load_tap_count();
+    let state = Box::new(RefCell::new(AppState::new(sprites, initial_count, tray_icon)));
     let state_ptr = Box::into_raw(state);
 
     unsafe {
@@ -506,6 +875,7 @@ fn main() -> windows::core::Result<()> {
             lpfnWndProc: Some(wnd_proc),
             hInstance: hinstance,
             lpszClassName: class_name,
+            hIcon: tray_icon,
             ..Default::default()
         };
         RegisterClassW(&wc);
@@ -540,8 +910,16 @@ fn main() -> windows::core::Result<()> {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state_ptr as isize);
         HOOK_TARGET_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
 
-        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), None, 0)?;
-        (*state_ptr).borrow_mut().hook = hook;
+        let nid = make_notify_icon_data(hwnd, tray_icon);
+        let _ = Shell_NotifyIconW(NIM_ADD, &nid);
+
+        let kb_hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), None, 0)?;
+        let ms_hook = SetWindowsHookExW(WH_MOUSE_LL, Some(ll_mouse_proc), None, 0)?;
+        {
+            let mut s = (*state_ptr).borrow_mut();
+            s.keyboard_hook = kb_hook;
+            s.mouse_hook = ms_hook;
+        }
 
         render_layered_window(hwnd, &(*state_ptr).borrow());
 
@@ -591,5 +969,51 @@ mod tests {
         assert_eq!(classify_key(VK_L.0 as u32, &mut toggle), Pose::LeftHand);
         assert_eq!(classify_key(VK_SPACE.0 as u32, &mut toggle), Pose::RightHand);
         assert_eq!(classify_key(VK_SPACE.0 as u32, &mut toggle), Pose::LeftHand);
+    }
+
+    #[test]
+    fn mouse_classification_maps_buttons_and_alternates_middle() {
+        let mut toggle = false;
+        assert_eq!(
+            classify_mouse_button(INPUT_MOUSE_LEFT, &mut toggle),
+            Pose::RightHand
+        );
+        assert_eq!(
+            classify_mouse_button(INPUT_MOUSE_RIGHT, &mut toggle),
+            Pose::LeftHand
+        );
+        assert_eq!(
+            classify_mouse_button(INPUT_MOUSE_MIDDLE, &mut toggle),
+            Pose::RightHand
+        );
+        assert_eq!(
+            classify_mouse_button(INPUT_MOUSE_MIDDLE, &mut toggle),
+            Pose::LeftHand
+        );
+    }
+
+    #[test]
+    fn format_count_adds_commas() {
+        assert_eq!(format_count(0), "0");
+        assert_eq!(format_count(42), "42");
+        assert_eq!(format_count(999), "999");
+        assert_eq!(format_count(1000), "1,000");
+        assert_eq!(format_count(1234567), "1,234,567");
+    }
+
+    #[test]
+    fn counter_overlay_draws_visible_badge_at_bottom() {
+        let size = 256u32;
+        let mut buf = vec![0u8; (size * size * 4) as usize];
+        draw_counter_overlay(&mut buf, size, 1234);
+
+        // Top-left corner stays completely transparent
+        assert_eq!(buf[3], 0);
+
+        // Bottom-center area has non-transparent badge pixels
+        let cx = size / 2;
+        let cy = size - 10;
+        let idx = ((cy * size + cx) * 4) as usize;
+        assert!(buf[idx + 3] > 0);
     }
 }

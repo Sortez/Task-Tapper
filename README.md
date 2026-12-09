@@ -1,13 +1,15 @@
 # Task-Tapper
 
-A lightweight Windows desktop mascot app built in Rust featuring 2D pixel-art Kuromi tapping a keyboard in real time as you type (inspired by Bongo Cat and Wuthering Waves Tappo).
+A lightweight Windows desktop mascot app built in Rust featuring 2D pixel-art Kuromi tapping a keyboard in real time as you type and click (inspired by Bongo Cat and Wuthering Waves Tappo).
 
-## Controls
+## Features & Controls
 
-- **Type anywhere:** Kuromi taps her right or left paw based on which side of the keyboard you press (Spacebar alternates paws).
+- **Keyboard & mouse reactive:** Every key press and global mouse click (left, right, middle, side buttons) triggers Kuromi's paws.
+- **Persistent tap counter:** Pixel-art counter badge below the keyboard tracks your total taps across sessions (`%APPDATA%\Task-Tapper\count.txt`), with toggle and reset options.
+- **Windows System Tray icon:** Shows Kuromi in your taskbar tray so you can see it's running, click to show/hide Kuromi, or right-click for the menu.
 - **Left-click & drag:** Move Kuromi anywhere on your screen.
 - **Mouse wheel:** Resize Kuromi (`128 px` to `512 px`).
-- **Right-click:** Open the context menu (toggle Always on Top, preset sizes, or Exit).
+- **Right-click (on Kuromi or the tray icon):** Open the menu (live tap count, Show/Hide Kuromi, Show/Hide Counter, Reset Counter, Always on Top, preset sizes, Exit).
 
 ## Build & Run
 
