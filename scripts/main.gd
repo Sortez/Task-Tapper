@@ -5,16 +5,31 @@ const COSTUMES := {
 		"idle": preload("res://assets/kuromi_idle.png"),
 		"right": preload("res://assets/kuromi_right_hit.png"),
 		"left": preload("res://assets/kuromi_left_hit.png"),
+		"badge_bg": Color(0.118, 0.094, 0.157, 0.93),
+		"badge_border": Color(1.0, 0.549, 0.776, 1.0),
+		"badge_shadow": Color(0.071, 0.051, 0.102, 0.95),
+		"badge_text": Color(1.0, 0.910, 0.957, 1.0),
+		"badge_text_outline": Color(0.169, 0.106, 0.220, 1.0),
 	},
 	"dino": {
 		"idle": preload("res://assets/kuromi_dino_idle.png"),
 		"right": preload("res://assets/kuromi_dino_right_hit.png"),
 		"left": preload("res://assets/kuromi_dino_left_hit.png"),
+		"badge_bg": Color(0.133, 0.290, 0.173, 0.93),
+		"badge_border": Color(0.773, 0.933, 0.463, 1.0),
+		"badge_shadow": Color(0.078, 0.180, 0.106, 0.95),
+		"badge_text": Color(0.957, 1.0, 0.863, 1.0),
+		"badge_text_outline": Color(0.094, 0.220, 0.125, 1.0),
 	},
 	"spiderman": {
 		"idle": preload("res://assets/kuromi_spidey_idle.png"),
 		"right": preload("res://assets/kuromi_spidey_right_hit.png"),
 		"left": preload("res://assets/kuromi_spidey_left_hit.png"),
+		"badge_bg": Color(0.078, 0.149, 0.310, 0.94),
+		"badge_border": Color(0.910, 0.137, 0.180, 1.0),
+		"badge_shadow": Color(0.043, 0.067, 0.141, 0.95),
+		"badge_text": Color(1.0, 1.0, 1.0, 1.0),
+		"badge_text_outline": Color(0.102, 0.039, 0.063, 1.0),
 	},
 }
 
@@ -89,6 +104,7 @@ var _window_size: int = 256
 func _ready() -> void:
 	_load_settings()
 	_apply_current_pose_texture()
+	_apply_badge_theme()
 	sprite.pivot_offset = size * 0.5
 
 	_update_counter_ui()
@@ -302,6 +318,7 @@ func _set_costume(costume_id: String) -> void:
 		return
 	_costume = costume_id
 	_apply_current_pose_texture()
+	_apply_badge_theme()
 	_update_tray_icon()
 	_save_settings()
 	_sync_menu_state(context_menu)
@@ -393,8 +410,34 @@ func _resize_window(new_size: int) -> void:
 
 
 func _apply_badge_scale() -> void:
-	var font_sz := 10 if _window_size < 224 else (12 if _window_size < 384 else 15)
+	_apply_badge_theme()
+
+
+func _apply_badge_theme() -> void:
+	var c: Dictionary = COSTUMES.get(_costume, COSTUMES["classic"])
+	var font_sz := 8 if _window_size < 200 else (11 if _window_size < 350 else 15)
+	var border_w := 2 if _window_size < 350 else 3
+	var pad_x := 5.0 if _window_size < 200 else (7.0 if _window_size < 350 else 10.0)
+	var pad_y := 1.0 if _window_size < 200 else (2.0 if _window_size < 350 else 3.0)
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = c["badge_bg"]
+	style.border_color = c["badge_border"]
+	style.set_border_width_all(border_w)
+	style.set_corner_radius_all(6)
+	style.shadow_color = c["badge_shadow"]
+	style.shadow_size = 2
+	style.shadow_offset = Vector2(0, 1)
+	style.content_margin_left = pad_x
+	style.content_margin_right = pad_x
+	style.content_margin_top = pad_y
+	style.content_margin_bottom = pad_y
+	counter_badge.add_theme_stylebox_override("panel", style)
+
 	counter_label.add_theme_font_size_override("font_size", font_sz)
+	counter_label.add_theme_color_override("font_color", c["badge_text"])
+	counter_label.add_theme_color_override("font_outline_color", c["badge_text_outline"])
+	counter_label.add_theme_constant_override("outline_size", 2)
 
 
 func _update_counter_ui() -> void:
