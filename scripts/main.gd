@@ -90,6 +90,15 @@ func _ready() -> void:
 	_setup_tray_icon()
 	_start_input_hook()
 
+	if _tasks.is_empty():
+		call_deferred("_show_startup_idle_prompt")
+
+
+func _show_startup_idle_prompt() -> void:
+	if _tasks.is_empty() and DisplayServer.get_name() != "headless":
+		_idle_prompt_timer = IDLE_PROMPT_SEC
+		reminder_popup.show_idle_prompt(_costume, _overlay_rect())
+
 
 func _configure_window() -> void:
 	var win := get_window()
