@@ -65,6 +65,39 @@ func show_task_reminder(task_id: String, task_title: String, costume_id: String,
 	grab_focus()
 
 
+func show_current_task_info(
+	task_id: String,
+	task_title: String,
+	remaining_sec: float,
+	extra_count: int,
+	costume_id: String,
+	anchor_rect: Rect2i
+) -> void:
+	_is_task_mode = false
+	_current_task_id = task_id
+	_set_portrait(costume_id)
+
+	title = "Current Task"
+	headline.text = "Current Task"
+	headline.add_theme_color_override("font_color", Color(0.68, 0.94, 0.78))
+	var more_txt := (" (+%d more)" % extra_count) if extra_count > 0 else ""
+	body.text = "\"%s\"%s\nNext check-in in %s" % [
+		task_title,
+		more_txt,
+		TaskTapperData.format_duration(remaining_sec),
+	]
+
+	extend_btn.visible = true
+	solve_btn.visible = true
+	open_tasks_btn.visible = true
+	add_task_btn.visible = false
+	later_btn.visible = false
+
+	_position_near(anchor_rect)
+	popup()
+	grab_focus()
+
+
 func show_idle_prompt(costume_id: String, anchor_rect: Rect2i) -> void:
 	_is_task_mode = false
 	_current_task_id = ""

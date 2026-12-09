@@ -72,6 +72,11 @@ var _counting_paused: bool = false
 var _idle_prompt_timer: float = IDLE_PROMPT_SEC
 var _hub_tick_accum: float = 0.0
 
+const DRAG_THRESHOLD_PX := 6.0
+var _left_pressing: bool = false
+var _left_press_pos: Vector2i = Vector2i.ZERO
+var _did_drag: bool = false
+
 
 func _ready() -> void:
 	_load_settings()
@@ -471,16 +476,55 @@ func _play_tap_bounce() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
-			DisplayServer.window_start_drag()
-		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed:
+				_left_pressing = true
+				_did_drag = false
+				_left_press_pos = DisplayServer.mouse_get_position()
+			else:
+				if _left_pressing and not _did_drag:
+					_show_current_task_bubble()
+				_left_pressing = false
+				_did_drag = false
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
 			_open_hub("tasks" if _counting_paused else "customization")
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_resize_window(_window_size + SIZE_STEP)
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_resize_window(_window_size - SIZE_STEP)
+	elif event is InputEventMouseMotion and _left_pressing:
+		var dist := Vector2(DisplayServer.mouse_get_position() - _left_press_pos).length()
+		if dist >= DRAG_THRESHOLD_PX:
+			_did_drag = true
+			_left_pressing = false
+			DisplayServer.window_start_drag()
+
+
+func _show_current_task_bubble() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _tasks.is_empty():
+		reminder_popup.show_idle_prompt(_costume, _overlay_rect())
+		return
+	if _counting_paused and not _pending_task_id.is_empty():
+		for t in _tasks:
+			if str(t["id"]) == _pending_task_id:
+				reminder_popup.show_task_reminder(_pending_task_id, str(t["title"]), _costume, _overlay_rect())
+				return
+	var next_task: Dictionary = _tasks[0]
+	for t in _tasks:
+		if float(t.get("remaining_sec", 3600.0)) < float(next_task.get("remaining_sec", 3600.0)):
+			next_task = t
+	reminder_popup.show_current_task_info(
+		str(next_task["id"]),
+		str(next_task["title"]),
+		float(next_task.get("remaining_sec", 3600.0)),
+		_tasks.size() - 1,
+		_costume,
+		_overlay_rect()
+	)
 
 
 func _open_hub(page: String) -> void:
