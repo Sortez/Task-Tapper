@@ -10,7 +10,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
-    TranslateMessage, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, KF_UP, MSG, WH_KEYBOARD_LL,
+    TranslateMessage, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, LLKHF_UP, MSG, WH_KEYBOARD_LL,
     WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
     WM_MBUTTONUP, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
     WM_XBUTTONDOWN, WM_XBUTTONUP,
@@ -52,7 +52,7 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LP
     if code >= 0 {
         let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
         let msg = wparam.0 as u32;
-        let is_up = msg == WM_KEYUP || msg == WM_SYSKEYUP || (kb.flags.0 & KF_UP) != 0;
+        let is_up = msg == WM_KEYUP || msg == WM_SYSKEYUP || (kb.flags.0 & LLKHF_UP.0) != 0;
         let is_down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         if is_up {
             send_event(KIND_KEYBOARD, false, kb.vkCode);

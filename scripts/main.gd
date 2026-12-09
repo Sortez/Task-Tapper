@@ -25,6 +25,7 @@ const CMD_SIZE_SMALL := 5
 const CMD_SIZE_MEDIUM := 6
 const CMD_SIZE_LARGE := 7
 const CMD_EXIT := 8
+const CMD_ALTERNATE_HANDS := 9
 
 const LEFT_KEYBOARD_VKS := {
 	0x1B: true, # Esc
@@ -63,6 +64,7 @@ var _tap_count: int = 0
 var _show_counter: bool = true
 var _always_on_top: bool = true
 var _kuromi_visible: bool = true
+var _alternate_hands: bool = true
 var _window_size: int = 256
 
 
@@ -122,6 +124,7 @@ func _setup_menus() -> void:
 		menu.add_check_item("Show Kuromi", CMD_TOGGLE_VISIBLE)
 		menu.add_check_item("Show Counter", CMD_TOGGLE_COUNTER)
 		menu.add_item("Reset Counter", CMD_RESET_COUNTER)
+		menu.add_check_item("Alternate Hands", CMD_ALTERNATE_HANDS)
 		menu.add_check_item("Always on Top", CMD_ALWAYS_ON_TOP)
 		menu.add_separator()
 		menu.add_check_item("Size: Small (192px)", CMD_SIZE_SMALL)
@@ -138,6 +141,7 @@ func _sync_menu_state(menu: PopupMenu) -> void:
 	menu.set_item_text(menu.get_item_index(CMD_COUNT_HEADER), "Taps: %s" % _format_count(_tap_count))
 	menu.set_item_checked(menu.get_item_index(CMD_TOGGLE_VISIBLE), _kuromi_visible)
 	menu.set_item_checked(menu.get_item_index(CMD_TOGGLE_COUNTER), _show_counter)
+	menu.set_item_checked(menu.get_item_index(CMD_ALTERNATE_HANDS), _alternate_hands)
 	menu.set_item_checked(menu.get_item_index(CMD_ALWAYS_ON_TOP), _always_on_top)
 	menu.set_item_checked(menu.get_item_index(CMD_SIZE_SMALL), _window_size == 192)
 	menu.set_item_checked(menu.get_item_index(CMD_SIZE_MEDIUM), _window_size == 256)
@@ -222,6 +226,10 @@ func _process(delta: float) -> void:
 
 
 func _classify_input(kind: int, code: int) -> Pose:
+	if _alternate_hands:
+		_space_toggle = not _space_toggle
+		return Pose.RIGHT_HAND if _space_toggle else Pose.LEFT_HAND
+
 	if kind == KIND_MOUSE:
 		if code == MOUSE_LEFT:
 			return Pose.RIGHT_HAND
@@ -295,6 +303,9 @@ func _on_menu_id_pressed(id: int) -> void:
 			_tap_count = 0
 			_update_counter_ui()
 			_save_settings()
+		CMD_ALTERNATE_HANDS:
+			_alternate_hands = not _alternate_hands
+			_save_settings()
 		CMD_ALWAYS_ON_TOP:
 			_always_on_top = not _always_on_top
 			get_window().always_on_top = _always_on_top
@@ -355,6 +366,7 @@ func _load_settings() -> void:
 		_tap_count = int(cfg.get_value("stats", "tap_count", 0))
 		_show_counter = bool(cfg.get_value("ui", "show_counter", true))
 		_always_on_top = bool(cfg.get_value("ui", "always_on_top", true))
+		_alternate_hands = bool(cfg.get_value("ui", "alternate_hands", true))
 		_window_size = clampi(int(cfg.get_value("ui", "window_size", 256)), MIN_SIZE, MAX_SIZE)
 
 
@@ -372,6 +384,7 @@ func _save_settings() -> void:
 	cfg.set_value("stats", "tap_count", _tap_count)
 	cfg.set_value("ui", "show_counter", _show_counter)
 	cfg.set_value("ui", "always_on_top", _always_on_top)
+	cfg.set_value("ui", "alternate_hands", _alternate_hands)
 	cfg.set_value("ui", "window_size", _window_size)
 	if DisplayServer.get_name() != "headless":
 		cfg.set_value("ui", "window_pos", get_window().position)
