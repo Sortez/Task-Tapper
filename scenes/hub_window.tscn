@@ -128,11 +128,26 @@ theme_override_font_sizes/font_size = 13
 text = "Costume: Classic Kuromi"
 autowrap_mode = 3
 
-[node name="TestTapBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol"]
-custom_minimum_size = Vector2(146, 32)
+[node name="PreviewActionRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol"]
 layout_mode = 2
-size_flags_horizontal = 0
-text = "Test Tap Preview"
+theme_override_constants/separation = 10
+
+[node name="ApplyCustomBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/PreviewActionRow"]
+custom_minimum_size = Vector2(170, 34)
+layout_mode = 2
+disabled = true
+text = "Equipped ✓"
+
+[node name="RevertCustomBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/PreviewActionRow"]
+visible = false
+custom_minimum_size = Vector2(80, 34)
+layout_mode = 2
+text = "Revert"
+
+[node name="TestTapBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/PreviewActionRow"]
+custom_minimum_size = Vector2(130, 34)
+layout_mode = 2
+text = "Test Tap"
 
 [node name="CategoryPillBg" type="PanelContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage"]
 layout_mode = 2

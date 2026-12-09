@@ -1,7 +1,6 @@
 extends Window
 
-signal costume_selected(costume_id: String)
-signal counter_deco_selected(deco_id: String)
+signal customization_applied(costume_id: String, counter_deco_id: String)
 signal size_selected(px: int)
 signal always_on_top_toggled(enabled: bool)
 signal alternate_hands_toggled(enabled: bool)
@@ -43,7 +42,9 @@ const C_ROSE_QUIT := Color(0.878, 0.424, 0.533, 1.0)
 @onready var preview_sprite: TextureRect = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/PreviewCircle/PreviewSprite
 @onready var setup_title: Label = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/SetupTitle
 @onready var setup_details: Label = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/SetupDetails
-@onready var test_tap_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/TestTapBtn
+@onready var apply_custom_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/PreviewActionRow/ApplyCustomBtn
+@onready var revert_custom_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/PreviewActionRow/RevertCustomBtn
+@onready var test_tap_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/PreviewActionRow/TestTapBtn
 @onready var category_pill_bg: PanelContainer = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryPillBg
 @onready var cat_costume_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryPillBg/CategoryBar/CatCostumeBtn
 @onready var cat_keyboard_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryPillBg/CategoryBar/CatKeyboardBtn
@@ -84,6 +85,11 @@ var _syncing_ui: bool = false
 var _last_card_key: String = ""
 var _rendered_task_signature: String = ""
 var _task_time_labels: Dictionary = {}
+var _equipped_costume: String = "classic"
+var _equipped_counter_deco: String = "match_costume"
+var _draft_costume: String = "classic"
+var _draft_counter_deco: String = "match_costume"
+var _has_loaded_state: bool = false
 
 
 func _ready() -> void:
@@ -123,6 +129,10 @@ func _ready() -> void:
 	reset_btn.pressed.connect(func(): reset_counter_requested.emit())
 	quit_btn.pressed.connect(func(): quit_requested.emit())
 
+	apply_custom_btn.pressed.connect(func():
+		customization_applied.emit(_draft_costume, _draft_counter_deco)
+	)
+	revert_custom_btn.pressed.connect(reset_draft_to_equipped)
 	test_tap_btn.pressed.connect(_trigger_preview_tap)
 	add_task_btn.pressed.connect(_submit_new_task)
 	task_input.text_submitted.connect(func(_t: String): _submit_new_task())
@@ -167,7 +177,15 @@ func update_state(snap: Dictionary) -> void:
 	var solved: int = snap.get("solved_tasks", 0)
 	var win_size: int = snap.get("window_size", 256)
 
+	_equipped_costume = str(snap.get("costume", "classic"))
+	_equipped_counter_deco = str(snap.get("counter_deco", "match_costume"))
+	if not _has_loaded_state or bool(snap.get("reset_draft", false)):
+		_has_loaded_state = true
+		_draft_costume = _equipped_costume
+		_draft_counter_deco = _equipped_counter_deco
+
 	_update_summary_labels(tap_count, paused, solved)
+	_update_apply_controls()
 	tasks_nav_btn.text = "  Tasks (%d)" % tasks.size()
 
 	size_small_btn.button_pressed = (win_size == 192)
@@ -183,6 +201,19 @@ func update_state(snap: Dictionary) -> void:
 	_syncing_ui = false
 
 
+func reset_draft_to_equipped() -> void:
+	_draft_costume = _equipped_costume
+	_draft_counter_deco = _equipped_counter_deco
+	_refresh_preview_sprite("idle")
+	_update_summary_labels(
+		int(_state_snapshot.get("tap_count", 0)),
+		bool(_state_snapshot.get("counting_paused", false)),
+		int(_state_snapshot.get("solved_tasks", 0))
+	)
+	_update_apply_controls()
+	_sync_category_cards(false)
+
+
 func update_live_counters(tap_count: int, paused: bool, solved: int) -> void:
 	_state_snapshot["tap_count"] = tap_count
 	_state_snapshot["counting_paused"] = paused
@@ -191,8 +222,7 @@ func update_live_counters(tap_count: int, paused: bool, solved: int) -> void:
 
 
 func _update_summary_labels(tap_count: int, paused: bool, solved: int) -> void:
-	var costume_id: String = _state_snapshot.get("costume", "classic")
-	var deco_id: String = _state_snapshot.get("counter_deco", "match_costume")
+	var has_changes: bool = (_draft_costume != _equipped_costume) or (_draft_counter_deco != _equipped_counter_deco)
 
 	if paused:
 		status_label.text = "⏸ Paused for task\n%s taps" % TaskTapperData.format_count(tap_count)
@@ -201,12 +231,52 @@ func _update_summary_labels(tap_count: int, paused: bool, solved: int) -> void:
 		status_label.text = "● Counting active\n%s taps" % TaskTapperData.format_count(tap_count)
 		status_label.add_theme_color_override("font_color", C_MINT)
 
-	var c_label: String = TaskTapperData.COSTUMES.get(costume_id, TaskTapperData.COSTUMES["classic"])["label"]
-	var d_label: String = TaskTapperData.COUNTER_DECORATIONS.get(deco_id, TaskTapperData.COUNTER_DECORATIONS["match_costume"])["label"]
+	var c_label: String = TaskTapperData.COSTUMES.get(_draft_costume, TaskTapperData.COSTUMES["classic"])["label"]
+	var d_label: String = TaskTapperData.COUNTER_DECORATIONS.get(_draft_counter_deco, TaskTapperData.COUNTER_DECORATIONS["match_costume"])["label"]
 	var k_label: String = TaskTapperData.KEYBOARD_SKINS["default"]["label"]
-	setup_details.text = "Costume: %s\nKeyboard: %s\nCounter Style: %s\nTotal Taps: %s   •   Tasks Solved: %d" % [
-		c_label, k_label, d_label, TaskTapperData.format_count(tap_count), solved
+	var suffix: String = "  (unsaved preview)" if has_changes else ""
+	setup_details.text = "Costume: %s%s\nKeyboard: %s\nCounter Style: %s\nTotal Taps: %s   •   Tasks Solved: %d" % [
+		c_label, suffix, k_label, d_label, TaskTapperData.format_count(tap_count), solved
 	]
+
+
+func _update_apply_controls() -> void:
+	var has_changes: bool = (_draft_costume != _equipped_costume) or (_draft_counter_deco != _equipped_counter_deco)
+	apply_custom_btn.disabled = not has_changes
+	revert_custom_btn.visible = has_changes
+	if has_changes:
+		apply_custom_btn.text = "Apply Customization"
+		_style_cozy_pill_button(apply_custom_btn, C_KUROMI_PINK, Color(1.0, 0.67, 0.84), C_TEXT_DARK, 14)
+	else:
+		apply_custom_btn.text = "Equipped ✓"
+		_style_cozy_pill_button(apply_custom_btn, C_PLUM_SOFT, C_PLUM_SOFT, C_TEXT_MUTED, 14)
+
+
+func _select_draft_costume(cid: String) -> void:
+	if not TaskTapperData.COSTUMES.has(cid) or _draft_costume == cid:
+		return
+	_draft_costume = cid
+	_refresh_preview_sprite("idle")
+	_update_summary_labels(
+		int(_state_snapshot.get("tap_count", 0)),
+		bool(_state_snapshot.get("counting_paused", false)),
+		int(_state_snapshot.get("solved_tasks", 0))
+	)
+	_update_apply_controls()
+	_sync_category_cards(false)
+
+
+func _select_draft_counter_deco(did: String) -> void:
+	if not TaskTapperData.COUNTER_DECORATIONS.has(did) or _draft_counter_deco == did:
+		return
+	_draft_counter_deco = did
+	_update_summary_labels(
+		int(_state_snapshot.get("tap_count", 0)),
+		bool(_state_snapshot.get("counting_paused", false)),
+		int(_state_snapshot.get("solved_tasks", 0))
+	)
+	_update_apply_controls()
+	_sync_category_cards(false)
 
 
 func update_task_timers_only(snap: Dictionary) -> void:
@@ -340,9 +410,7 @@ func _compute_task_signature(tasks: Array, pending_id: String) -> String:
 
 
 func _sync_category_cards(force: bool) -> void:
-	var active_costume: String = _state_snapshot.get("costume", "classic")
-	var active_deco: String = _state_snapshot.get("counter_deco", "match_costume")
-	var key := "%s|%s|%s" % [_active_category, active_costume, active_deco]
+	var key := "%s|%s|%s" % [_active_category, _draft_costume, _draft_counter_deco]
 	if not force and key == _last_card_key:
 		return
 	_last_card_key = key
@@ -353,8 +421,8 @@ func _rebuild_category_cards() -> void:
 	for child in category_grid.get_children():
 		child.queue_free()
 
-	var active_costume: String = _state_snapshot.get("costume", "classic")
-	var active_deco: String = _state_snapshot.get("counter_deco", "match_costume")
+	var active_costume: String = _draft_costume
+	var active_deco: String = _draft_counter_deco
 	category_grid.columns = 3
 
 	if _active_category == "costume":
@@ -377,7 +445,7 @@ func _rebuild_category_cards() -> void:
 			thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			card_btn.get_node("InnerBg").add_child(thumb)
 
-			card_btn.pressed.connect(func(): costume_selected.emit(str(cid)))
+			card_btn.pressed.connect(func(): _select_draft_costume(str(cid)))
 			category_grid.add_child(card_btn)
 
 	elif _active_category == "keyboard":
@@ -432,7 +500,7 @@ func _rebuild_category_cards() -> void:
 			TaskTapperData.apply_counter_badge_style(sample_badge, sample_lbl, active_costume, str(did), 256, false)
 			center.add_child(sample_badge)
 
-			card_btn.pressed.connect(func(): counter_deco_selected.emit(str(did)))
+			card_btn.pressed.connect(func(): _select_draft_counter_deco(str(did)))
 			category_grid.add_child(card_btn)
 
 
@@ -503,8 +571,7 @@ func _trigger_preview_tap() -> void:
 
 
 func _refresh_preview_sprite(pose_key: String) -> void:
-	var costume_id: String = _state_snapshot.get("costume", "classic")
-	var set_data: Dictionary = TaskTapperData.COSTUMES.get(costume_id, TaskTapperData.COSTUMES["classic"])
+	var set_data: Dictionary = TaskTapperData.COSTUMES.get(_draft_costume, TaskTapperData.COSTUMES["classic"])
 	preview_sprite.texture = set_data.get(pose_key, set_data["idle"])
 
 
@@ -637,6 +704,8 @@ func _apply_cozy_theme() -> void:
 	for tab in [cat_costume_btn, cat_keyboard_btn, cat_counter_btn]:
 		_style_category_tab(tab)
 
+	_style_cozy_pill_button(apply_custom_btn, C_PLUM_SOFT, C_PLUM_SOFT, C_TEXT_MUTED, 14)
+	_style_cozy_pill_button(revert_custom_btn, C_PLUM_SOFT, Color(0.31, 0.25, 0.43), C_TEXT_LIGHT, 14)
 	_style_cozy_pill_button(test_tap_btn, C_PLUM_SOFT, C_LAVENDER, C_TEXT_LIGHT, 14)
 	_style_cozy_pill_button(add_task_btn, C_LAVENDER, C_LAVENDER_HOVER, C_TEXT_DARK, 12)
 	_style_cozy_pill_button(test_reminder_btn, C_PLUM_SOFT, Color(0.31, 0.25, 0.43), C_TEXT_LIGHT, 12)

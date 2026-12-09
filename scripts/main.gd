@@ -166,8 +166,7 @@ func _sync_tray_menu() -> void:
 
 
 func _connect_ui_signals() -> void:
-	hub_window.costume_selected.connect(_set_costume)
-	hub_window.counter_deco_selected.connect(_set_counter_deco)
+	hub_window.customization_applied.connect(_apply_customization)
 	hub_window.size_selected.connect(_resize_window)
 	hub_window.always_on_top_toggled.connect(func(enabled: bool):
 		_always_on_top = enabled
@@ -446,24 +445,23 @@ func _apply_current_pose_texture() -> void:
 			sprite.texture = set_data["left"]
 
 
-func _set_costume(costume_id: String) -> void:
-	if not TaskTapperData.COSTUMES.has(costume_id) or _costume == costume_id:
-		return
-	_costume = costume_id
-	_apply_current_pose_texture()
-	_apply_badge_theme()
-	_update_tray_icon()
-	_save_settings()
-	_refresh_hub_if_visible()
-
-
-func _set_counter_deco(deco_id: String) -> void:
-	if not TaskTapperData.COUNTER_DECORATIONS.has(deco_id) or _counter_deco == deco_id:
-		return
-	_counter_deco = deco_id
-	_apply_badge_theme()
-	_save_settings()
-	_refresh_hub_if_visible()
+func _apply_customization(costume_id: String, deco_id: String) -> void:
+	var changed := false
+	if TaskTapperData.COSTUMES.has(costume_id) and _costume != costume_id:
+		_costume = costume_id
+		_apply_current_pose_texture()
+		_update_tray_icon()
+		changed = true
+	if TaskTapperData.COUNTER_DECORATIONS.has(deco_id) and _counter_deco != deco_id:
+		_counter_deco = deco_id
+		changed = true
+	if changed:
+		_apply_badge_theme()
+		_save_settings()
+	if hub_window.visible:
+		var snap := _build_state_snapshot()
+		snap["reset_draft"] = true
+		hub_window.update_state(snap)
 
 
 func _play_tap_bounce() -> void:
@@ -530,7 +528,9 @@ func _show_current_task_bubble() -> void:
 func _open_hub(page: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	hub_window.update_state(_build_state_snapshot())
+	var snap := _build_state_snapshot()
+	snap["reset_draft"] = true
+	hub_window.update_state(snap)
 	hub_window.switch_page(page)
 	hub_window.popup_centered()
 	hub_window.grab_focus()
