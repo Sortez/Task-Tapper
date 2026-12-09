@@ -5,14 +5,13 @@
 [node name="HubWindow" type="Window"]
 title = "Task-Tapper Studio"
 initial_position = 2
-size = Vector2i(820, 560)
+size = Vector2i(880, 600)
 visible = false
-borderless = true
-transparent = true
-min_size = Vector2i(700, 490)
+min_size = Vector2i(780, 540)
 script = ExtResource("1_hub")
 
 [node name="OuterFrame" type="PanelContainer" parent="."]
+clip_contents = true
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -21,10 +20,11 @@ grow_vertical = 2
 
 [node name="Layout" type="HBoxContainer" parent="OuterFrame"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 
 [node name="Sidebar" type="VBoxContainer" parent="OuterFrame/Layout"]
-custom_minimum_size = Vector2(188, 0)
+clip_contents = true
+custom_minimum_size = Vector2(196, 0)
 layout_mode = 2
 theme_override_constants/separation = 10
 
@@ -42,7 +42,7 @@ horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="NavSep" type="Control" parent="OuterFrame/Layout/Sidebar"]
-custom_minimum_size = Vector2(0, 4)
+custom_minimum_size = Vector2(0, 6)
 layout_mode = 2
 
 [node name="CustomNavBtn" type="Button" parent="OuterFrame/Layout/Sidebar"]
@@ -78,231 +78,104 @@ text = "  Hide"
 alignment = 0
 
 [node name="MainCard" type="PanelContainer" parent="OuterFrame/Layout"]
+clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="MainVBox" type="VBoxContainer" parent="OuterFrame/Layout/MainCard"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="TopStrip" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox"]
-custom_minimum_size = Vector2(0, 28)
+[node name="ContentArea" type="Control" parent="OuterFrame/Layout/MainCard"]
+clip_contents = true
 layout_mode = 2
 
-[node name="TopTitle" type="Label" parent="OuterFrame/Layout/MainCard/MainVBox/TopStrip"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 13
-text = "  Kuromi Cozy Studio"
-vertical_alignment = 1
-
-[node name="CloseBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/TopStrip"]
-custom_minimum_size = Vector2(30, 28)
-layout_mode = 2
-text = "✕"
-
-[node name="ContentArea" type="Control" parent="OuterFrame/Layout/MainCard/MainVBox"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-
-[node name="CustomPage" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea"]
+[node name="CustomPage" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 
-[node name="TopSetupRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage"]
+[node name="TopSetupRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage"]
 layout_mode = 2
 theme_override_constants/separation = 22
 
-[node name="PreviewCol" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow"]
+[node name="PreviewCircle" type="PanelContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow"]
+custom_minimum_size = Vector2(156, 156)
 layout_mode = 2
-theme_override_constants/separation = 8
-alignment = 1
+size_flags_vertical = 4
 
-[node name="PreviewCircle" type="PanelContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow/PreviewCol"]
-custom_minimum_size = Vector2(154, 154)
-layout_mode = 2
-size_flags_horizontal = 4
-
-[node name="PreviewControl" type="Control" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow/PreviewCol/PreviewCircle"]
-layout_mode = 2
-
-[node name="PreviewSprite" type="TextureRect" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow/PreviewCol/PreviewCircle/PreviewControl"]
+[node name="PreviewSprite" type="TextureRect" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/PreviewCircle"]
 texture_filter = 1
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="PreviewCounterBadge" type="PanelContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow/PreviewCol/PreviewCircle/PreviewControl"]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.5
-anchor_top = 0.715
-anchor_right = 0.5
-anchor_bottom = 0.715
-offset_left = -16.0
-offset_top = -10.0
-offset_right = 16.0
-offset_bottom = 10.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="PreviewCounterLabel" type="Label" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow/PreviewCol/PreviewCircle/PreviewControl/PreviewCounterBadge"]
-layout_mode = 2
-text = "0"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="TestTapBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow/PreviewCol"]
-custom_minimum_size = Vector2(130, 30)
-layout_mode = 2
-size_flags_horizontal = 4
-text = "Test Tap"
-
-[node name="PresetsCol" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow"]
+[node name="SetupInfoCol" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow"]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 4
 theme_override_constants/separation = 8
 
-[node name="PresetsTitle" type="Label" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow/PresetsCol"]
+[node name="SetupTitle" type="Label" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "My Presets"
+theme_override_font_sizes/font_size = 18
+text = "Current Setup"
 
-[node name="PresetGrid" type="GridContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow/PresetsCol"]
+[node name="SetupDetails" type="Label" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol"]
 layout_mode = 2
-theme_override_constants/h_separation = 10
-theme_override_constants/v_separation = 10
-columns = 3
-
-[node name="SetupSummaryLabel" type="Label" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/TopSetupRow/PresetsCol"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "Click + to save current setup • Right-click a slot to clear"
+theme_override_font_sizes/font_size = 13
+text = "Costume: Classic Kuromi"
 autowrap_mode = 3
 
-[node name="CategoryPillBg" type="PanelContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage"]
+[node name="TestTapBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol"]
+custom_minimum_size = Vector2(146, 32)
+layout_mode = 2
+size_flags_horizontal = 0
+text = "Test Tap Preview"
+
+[node name="CategoryPillBg" type="PanelContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage"]
 layout_mode = 2
 
-[node name="CategoryBar" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/CategoryPillBg"]
+[node name="CategoryBar" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryPillBg"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="CatCostumeBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/CategoryPillBg/CategoryBar"]
-custom_minimum_size = Vector2(0, 32)
+[node name="CatCostumeBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryPillBg/CategoryBar"]
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 button_pressed = true
 text = "Costume (Skin)"
 
-[node name="CatKeyboardBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/CategoryPillBg/CategoryBar"]
-custom_minimum_size = Vector2(0, 32)
+[node name="CatKeyboardBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryPillBg/CategoryBar"]
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 text = "Keyboard Skin"
 
-[node name="CatCounterBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/CategoryPillBg/CategoryBar"]
-custom_minimum_size = Vector2(0, 32)
+[node name="CatCounterBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryPillBg/CategoryBar"]
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 text = "Counter Decoration"
 
-[node name="CategoryScroll" type="ScrollContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage"]
+[node name="CategoryScroll" type="ScrollContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage"]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="CategoryGrid" type="GridContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/CustomPage/CategoryScroll"]
+[node name="CategoryGrid" type="GridContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 12
-columns = 4
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 14
+columns = 3
 
-[node name="TasksPage" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea"]
-visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/separation = 10
-
-[node name="TasksHeaderCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage"]
-layout_mode = 2
-
-[node name="TasksHeaderVBox" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage/TasksHeaderCard"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="TasksTitle" type="Label" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage/TasksHeaderCard/TasksHeaderVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "Kuromi Task Check-Ins"
-
-[node name="TasksRule" type="Label" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage/TasksHeaderCard/TasksHeaderVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "Active tasks trigger a reminder every 1h — tap counting pauses until you Extend or Solve. With no tasks, Kuromi checks in every 30m and keeps counting."
-autowrap_mode = 3
-
-[node name="AddTaskRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="TaskInput" type="LineEdit" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage/AddTaskRow"]
-custom_minimum_size = Vector2(0, 36)
-layout_mode = 2
-size_flags_horizontal = 3
-placeholder_text = "What are you working on?"
-
-[node name="AddTaskBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage/AddTaskRow"]
-custom_minimum_size = Vector2(110, 36)
-layout_mode = 2
-text = "Add Task"
-
-[node name="TasksStatusRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="TasksStatusLabel" type="Label" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage/TasksStatusRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 12
-text = "Next check-in in 30:00"
-
-[node name="TestReminderBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage/TasksStatusRow"]
-custom_minimum_size = Vector2(120, 30)
-layout_mode = 2
-text = "Test Reminder"
-
-[node name="TasksScroll" type="ScrollContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage"]
-layout_mode = 2
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="TasksList" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/TasksPage/TasksScroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="SettingsPage" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea"]
+[node name="TasksPage" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea"]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -312,81 +185,150 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 12
 
-[node name="SizeCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage"]
+[node name="TasksHeaderCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage"]
 layout_mode = 2
 
-[node name="SizeVBox" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/SizeCard"]
+[node name="TasksHeaderVBox" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage/TasksHeaderCard"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TasksTitle" type="Label" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage/TasksHeaderCard/TasksHeaderVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Kuromi Task Check-Ins"
+
+[node name="TasksRule" type="Label" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage/TasksHeaderCard/TasksHeaderVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Active tasks trigger a reminder every 1h — tap counting pauses until you Extend or Solve. With no tasks, Kuromi checks in every 30m and keeps counting."
+autowrap_mode = 3
+
+[node name="AddTaskRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="SizeTitle" type="Label" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/SizeCard/SizeVBox"]
+[node name="TaskInput" type="LineEdit" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage/AddTaskRow"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "What are you working on?"
+
+[node name="AddTaskBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage/AddTaskRow"]
+custom_minimum_size = Vector2(110, 36)
+layout_mode = 2
+text = "Add Task"
+
+[node name="TasksStatusRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TasksStatusLabel" type="Label" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage/TasksStatusRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Next check-in in 30:00"
+autowrap_mode = 3
+
+[node name="TestReminderBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage/TasksStatusRow"]
+custom_minimum_size = Vector2(124, 32)
+layout_mode = 2
+text = "Test Reminder"
+
+[node name="TasksScroll" type="ScrollContainer" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="TasksList" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/TasksPage/TasksScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="SettingsPage" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="SizeCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage"]
+layout_mode = 2
+
+[node name="SizeVBox" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/SizeCard"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SizeTitle" type="Label" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/SizeCard/SizeVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Overlay Size"
 
-[node name="SizeRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/SizeCard/SizeVBox"]
+[node name="SizeRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/SizeCard/SizeVBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="SizeSmallBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/SizeCard/SizeVBox/SizeRow"]
+[node name="SizeSmallBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/SizeCard/SizeVBox/SizeRow"]
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 text = "Small (192px)"
 
-[node name="SizeMedBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/SizeCard/SizeVBox/SizeRow"]
+[node name="SizeMedBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/SizeCard/SizeVBox/SizeRow"]
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 text = "Medium (256px)"
 
-[node name="SizeLargeBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/SizeCard/SizeVBox/SizeRow"]
+[node name="SizeLargeBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/SizeCard/SizeVBox/SizeRow"]
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 text = "Large (384px)"
 
-[node name="BehaviorCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage"]
+[node name="BehaviorCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage"]
 layout_mode = 2
 
-[node name="BehaviorVBox" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/BehaviorCard"]
+[node name="BehaviorVBox" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="BehaviorTitle" type="Label" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox"]
+[node name="BehaviorTitle" type="Label" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Overlay Behavior"
 
-[node name="AlwaysOnTopCheck" type="CheckBox" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox"]
+[node name="AlwaysOnTopCheck" type="CheckBox" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox"]
 layout_mode = 2
 text = "Always on Top"
 
-[node name="AltHandsCheck" type="CheckBox" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox"]
+[node name="AltHandsCheck" type="CheckBox" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox"]
 layout_mode = 2
 text = "Alternate Hands on Every Tap"
 
-[node name="ShowCounterCheck" type="CheckBox" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox"]
+[node name="ShowCounterCheck" type="CheckBox" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox"]
 layout_mode = 2
 text = "Show Chest Tap Counter"
 
-[node name="ActionsCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage"]
+[node name="ActionsCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage"]
 layout_mode = 2
 
-[node name="ActionsRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/ActionsCard"]
+[node name="ActionsRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="ResetBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/ActionsCard/ActionsRow"]
+[node name="ResetBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard/ActionsRow"]
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Reset Tap Counter"
 
-[node name="QuitBtn" type="Button" parent="OuterFrame/Layout/MainCard/MainVBox/ContentArea/SettingsPage/ActionsCard/ActionsRow"]
+[node name="QuitBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard/ActionsRow"]
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
