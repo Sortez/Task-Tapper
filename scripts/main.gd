@@ -276,7 +276,8 @@ func register_tap(kind: int, code: int) -> void:
 			_save_settings()
 		_update_counter_ui()
 		_sync_tray_menu()
-		_refresh_hub_if_visible()
+		if hub_window.visible:
+			hub_window.update_live_counters(_tap_count, _counting_paused, _solved_tasks)
 
 	_set_pose(_classify_input(kind, code))
 	_play_tap_bounce()
@@ -315,7 +316,7 @@ func tick_task_timers(delta: float) -> void:
 		_hub_tick_accum += delta
 		if _hub_tick_accum >= 0.5:
 			_hub_tick_accum = 0.0
-			hub_window.update_tasks_view(_build_state_snapshot())
+			hub_window.update_task_timers_only(_build_state_snapshot())
 
 
 func add_task(title: String) -> String:

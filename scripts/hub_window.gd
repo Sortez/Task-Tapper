@@ -55,6 +55,9 @@ var _state_snapshot: Dictionary = {}
 var _preview_toggle: bool = false
 var _preview_reset_timer: float = 0.0
 var _syncing_ui: bool = false
+var _last_card_key: String = ""
+var _rendered_task_signature: String = ""
+var _task_time_labels: Dictionary = {}
 
 
 func _ready() -> void:
@@ -116,7 +119,7 @@ func _switch_category(cat: String) -> void:
 	cat_costume_btn.button_pressed = (cat == "costume")
 	cat_keyboard_btn.button_pressed = (cat == "keyboard")
 	cat_counter_btn.button_pressed = (cat == "counter")
-	_rebuild_category_cards()
+	_sync_category_cards(true)
 
 
 func update_state(snap: Dictionary) -> void:
@@ -159,9 +162,39 @@ func update_state(snap: Dictionary) -> void:
 		c_label, k_label, d_label, TaskTapperData.format_count(tap_count), solved
 	]
 
-	_rebuild_category_cards()
+	_sync_category_cards(false)
 	update_tasks_view(snap)
 	_syncing_ui = false
+
+
+func update_live_counters(tap_count: int, paused: bool, solved: int) -> void:
+	_state_snapshot["tap_count"] = tap_count
+	_state_snapshot["counting_paused"] = paused
+	_state_snapshot["solved_tasks"] = solved
+
+	var costume_id: String = _state_snapshot.get("costume", "classic")
+	var deco_id: String = _state_snapshot.get("counter_deco", "match_costume")
+
+	if paused:
+		status_label.text = "⏸ Paused for task\n%s taps" % TaskTapperData.format_count(tap_count)
+		status_label.add_theme_color_override("font_color", Color(1.0, 0.74, 0.42))
+	else:
+		status_label.text = "● Counting active\n%s taps" % TaskTapperData.format_count(tap_count)
+		status_label.add_theme_color_override("font_color", Color(0.68, 0.94, 0.78))
+
+	preview_label.text = ("⏸ " + TaskTapperData.format_count(tap_count)) if paused else TaskTapperData.format_count(tap_count)
+	TaskTapperData.apply_counter_badge_style(preview_badge, preview_label, costume_id, deco_id, 192, paused)
+
+	var c_label: String = TaskTapperData.COSTUMES.get(costume_id, TaskTapperData.COSTUMES["classic"])["label"]
+	var d_label: String = TaskTapperData.COUNTER_DECORATIONS.get(deco_id, TaskTapperData.COUNTER_DECORATIONS["match_costume"])["label"]
+	var k_label: String = TaskTapperData.KEYBOARD_SKINS["default"]["label"]
+	setup_details.text = "Costume: %s\nKeyboard: %s\nCounter: %s\nTotal Taps: %s   •   Solved: %d" % [
+		c_label, k_label, d_label, TaskTapperData.format_count(tap_count), solved
+	]
+
+
+func update_task_timers_only(snap: Dictionary) -> void:
+	update_tasks_view(snap)
 
 
 func update_tasks_view(snap: Dictionary) -> void:
@@ -191,6 +224,25 @@ func update_tasks_view(snap: Dictionary) -> void:
 		]
 		tasks_status_label.add_theme_color_override("font_color", Color(0.68, 0.94, 0.78))
 
+	var sig := _compute_task_signature(tasks, pending_id)
+	if sig == _rendered_task_signature:
+		for t in tasks:
+			var tid: String = str(t.get("id", ""))
+			if _task_time_labels.has(tid):
+				var sub_lbl: Label = _task_time_labels[tid]
+				if is_instance_valid(sub_lbl):
+					var rem: float = float(t.get("remaining_sec", 3600.0))
+					var is_due: bool = (tid == pending_id) or rem <= 0.0
+					if is_due:
+						sub_lbl.text = "Check-in due! Extend or Solve to resume counting."
+						sub_lbl.add_theme_color_override("font_color", Color(1.0, 0.74, 0.42))
+					else:
+						sub_lbl.text = "Check-in in %s" % TaskTapperData.format_duration(rem)
+						sub_lbl.add_theme_color_override("font_color", Color(0.75, 0.70, 0.85))
+		return
+
+	_rendered_task_signature = sig
+	_task_time_labels.clear()
 	for child in tasks_list.get_children():
 		child.queue_free()
 
@@ -236,6 +288,7 @@ func update_tasks_view(snap: Dictionary) -> void:
 			sub_lbl.text = "Check-in in %s" % TaskTapperData.format_duration(rem)
 			sub_lbl.add_theme_color_override("font_color", Color(0.75, 0.70, 0.85))
 		info.add_child(sub_lbl)
+		_task_time_labels[tid] = sub_lbl
 
 		var ext_btn := Button.new()
 		ext_btn.text = "Extend +1h"
@@ -253,6 +306,28 @@ func update_tasks_view(snap: Dictionary) -> void:
 		row.add_child(del_btn)
 
 		tasks_list.add_child(card)
+
+
+func _compute_task_signature(tasks: Array, pending_id: String) -> String:
+	if tasks.is_empty():
+		return "EMPTY"
+	var parts: PackedStringArray = []
+	for t in tasks:
+		var tid: String = str(t.get("id", ""))
+		var title: String = str(t.get("title", ""))
+		var is_due: bool = (tid == pending_id) or float(t.get("remaining_sec", 3600.0)) <= 0.0
+		parts.append("%s:%s:%s" % [tid, title, "1" if is_due else "0"])
+	return "|".join(parts)
+
+
+func _sync_category_cards(force: bool) -> void:
+	var active_costume: String = _state_snapshot.get("costume", "classic")
+	var active_deco: String = _state_snapshot.get("counter_deco", "match_costume")
+	var key := "%s|%s|%s" % [_active_category, active_costume, active_deco]
+	if not force and key == _last_card_key:
+		return
+	_last_card_key = key
+	_rebuild_category_cards()
 
 
 func _rebuild_category_cards() -> void:
