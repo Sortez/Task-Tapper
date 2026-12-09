@@ -491,6 +491,25 @@ impl AppState {
             tray_icon,
         }
     }
+
+    fn menu_snapshot(&self) -> MenuSnapshot {
+        MenuSnapshot {
+            tap_count: self.tap_count,
+            visible: self.visible,
+            show_counter: self.show_counter,
+            always_on_top: self.always_on_top,
+            size: self.sprites.size,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct MenuSnapshot {
+    tap_count: u64,
+    visible: bool,
+    show_counter: bool,
+    always_on_top: bool,
+    size: u32,
 }
 
 fn render_layered_window(hwnd: HWND, state: &AppState) {
@@ -569,12 +588,20 @@ fn render_layered_window(hwnd: HWND, state: &AppState) {
     }
 }
 
-fn apply_resize(hwnd: HWND, state: &mut AppState, new_size: u32) {
+fn apply_resize(hwnd: HWND, state_cell: &RefCell<AppState>, new_size: u32) {
     let clamped = new_size.clamp(MIN_SIZE, MAX_SIZE);
-    if clamped == state.sprites.size {
+    let changed = {
+        let mut state = state_cell.borrow_mut();
+        if clamped == state.sprites.size {
+            false
+        } else {
+            state.sprites.resize(clamped);
+            true
+        }
+    };
+    if !changed {
         return;
     }
-    state.sprites.resize(clamped);
     unsafe {
         let _ = SetWindowPos(
             hwnd,
@@ -586,16 +613,17 @@ fn apply_resize(hwnd: HWND, state: &mut AppState, new_size: u32) {
             SWP_NOMOVE | SWP_NOZORDER,
         );
     }
-    render_layered_window(hwnd, state);
+    let state = state_cell.borrow();
+    render_layered_window(hwnd, &state);
 }
 
-fn show_context_menu(hwnd: HWND, state: &AppState) {
+fn show_context_menu(hwnd: HWND, menu_state: MenuSnapshot) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else {
             return;
         };
 
-        let count_label = HSTRING::from(format!("Taps: {}", format_count(state.tap_count)));
+        let count_label = HSTRING::from(format!("Taps: {}", format_count(menu_state.tap_count)));
         let _ = AppendMenuW(
             menu,
             MF_STRING | MF_GRAYED | MF_DISABLED,
@@ -604,9 +632,9 @@ fn show_context_menu(hwnd: HWND, state: &AppState) {
         );
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
 
-        let vis_flags = MF_STRING | if state.visible { MF_CHECKED } else { MF_UNCHECKED };
-        let cnt_flags = MF_STRING | if state.show_counter { MF_CHECKED } else { MF_UNCHECKED };
-        let top_flags = MF_STRING | if state.always_on_top { MF_CHECKED } else { MF_UNCHECKED };
+        let vis_flags = MF_STRING | if menu_state.visible { MF_CHECKED } else { MF_UNCHECKED };
+        let cnt_flags = MF_STRING | if menu_state.show_counter { MF_CHECKED } else { MF_UNCHECKED };
+        let top_flags = MF_STRING | if menu_state.always_on_top { MF_CHECKED } else { MF_UNCHECKED };
 
         let _ = AppendMenuW(menu, vis_flags, CMD_TOGGLE_VISIBLE, w!("Show Kuromi"));
         let _ = AppendMenuW(menu, cnt_flags, CMD_TOGGLE_COUNTER, w!("Show Counter"));
@@ -614,9 +642,9 @@ fn show_context_menu(hwnd: HWND, state: &AppState) {
         let _ = AppendMenuW(menu, top_flags, CMD_ALWAYS_ON_TOP, w!("Always on Top"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
 
-        let s_flags = MF_STRING | if state.sprites.size == 192 { MF_CHECKED } else { MF_UNCHECKED };
-        let m_flags = MF_STRING | if state.sprites.size == 256 { MF_CHECKED } else { MF_UNCHECKED };
-        let l_flags = MF_STRING | if state.sprites.size == 384 { MF_CHECKED } else { MF_UNCHECKED };
+        let s_flags = MF_STRING | if menu_state.size == 192 { MF_CHECKED } else { MF_UNCHECKED };
+        let m_flags = MF_STRING | if menu_state.size == 256 { MF_CHECKED } else { MF_UNCHECKED };
+        let l_flags = MF_STRING | if menu_state.size == 384 { MF_CHECKED } else { MF_UNCHECKED };
         let _ = AppendMenuW(menu, s_flags, CMD_SIZE_SMALL, w!("Size: Small (192px)"));
         let _ = AppendMenuW(menu, m_flags, CMD_SIZE_MEDIUM, w!("Size: Medium (256px)"));
         let _ = AppendMenuW(menu, l_flags, CMD_SIZE_LARGE, w!("Size: Large (384px)"));
@@ -759,31 +787,36 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_MOUSEWHEEL => {
             let delta = ((wparam.0 >> 16) as i16) as i32;
-            let mut state = state_cell.borrow_mut();
-            let cur = state.sprites.size as i32;
-            let next = if delta > 0 {
-                cur + SIZE_STEP
-            } else {
-                cur - SIZE_STEP
+            let next = {
+                let state = state_cell.borrow();
+                let cur = state.sprites.size as i32;
+                if delta > 0 {
+                    cur + SIZE_STEP
+                } else {
+                    cur - SIZE_STEP
+                }
             };
-            apply_resize(hwnd, &mut state, next.max(MIN_SIZE as i32) as u32);
+            apply_resize(hwnd, state_cell, next.max(MIN_SIZE as i32) as u32);
             LRESULT(0)
         }
         WM_RBUTTONUP => {
-            let state = state_cell.borrow();
-            show_context_menu(hwnd, &state);
+            let snap = state_cell.borrow().menu_snapshot();
+            show_context_menu(hwnd, snap);
             LRESULT(0)
         }
         WM_APP_TRAY => {
             let event = lparam.0 as u32;
             if event == WM_RBUTTONUP || event == WM_CONTEXTMENU {
-                let state = state_cell.borrow();
-                show_context_menu(hwnd, &state);
+                let snap = state_cell.borrow().menu_snapshot();
+                show_context_menu(hwnd, snap);
             } else if event == WM_LBUTTONUP || event == WM_LBUTTONDBLCLK {
-                let mut state = state_cell.borrow_mut();
-                state.visible = !state.visible;
-                let _ = ShowWindow(hwnd, if state.visible { SW_SHOW } else { SW_HIDE });
-                if state.visible {
+                let visible = {
+                    let mut state = state_cell.borrow_mut();
+                    state.visible = !state.visible;
+                    state.visible
+                };
+                let _ = ShowWindow(hwnd, if visible { SW_SHOW } else { SW_HIDE });
+                if visible {
                     let _ = SetForegroundWindow(hwnd);
                 }
             }
@@ -793,9 +826,12 @@ unsafe extern "system" fn wnd_proc(
             let cmd = wparam.0 & 0xFFFF;
             match cmd {
                 CMD_TOGGLE_VISIBLE => {
-                    let mut state = state_cell.borrow_mut();
-                    state.visible = !state.visible;
-                    let _ = ShowWindow(hwnd, if state.visible { SW_SHOW } else { SW_HIDE });
+                    let visible = {
+                        let mut state = state_cell.borrow_mut();
+                        state.visible = !state.visible;
+                        state.visible
+                    };
+                    let _ = ShowWindow(hwnd, if visible { SW_SHOW } else { SW_HIDE });
                 }
                 CMD_TOGGLE_COUNTER => {
                     let mut state = state_cell.borrow_mut();
@@ -809,9 +845,12 @@ unsafe extern "system" fn wnd_proc(
                     render_layered_window(hwnd, &state);
                 }
                 CMD_ALWAYS_ON_TOP => {
-                    let mut state = state_cell.borrow_mut();
-                    state.always_on_top = !state.always_on_top;
-                    let insert_after = if state.always_on_top {
+                    let always_on_top = {
+                        let mut state = state_cell.borrow_mut();
+                        state.always_on_top = !state.always_on_top;
+                        state.always_on_top
+                    };
+                    let insert_after = if always_on_top {
                         HWND_TOPMOST
                     } else {
                         HWND_NOTOPMOST
@@ -819,16 +858,13 @@ unsafe extern "system" fn wnd_proc(
                     let _ = SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
                 }
                 CMD_SIZE_SMALL => {
-                    let mut state = state_cell.borrow_mut();
-                    apply_resize(hwnd, &mut state, 192);
+                    apply_resize(hwnd, state_cell, 192);
                 }
                 CMD_SIZE_MEDIUM => {
-                    let mut state = state_cell.borrow_mut();
-                    apply_resize(hwnd, &mut state, 256);
+                    apply_resize(hwnd, state_cell, 256);
                 }
                 CMD_SIZE_LARGE => {
-                    let mut state = state_cell.borrow_mut();
-                    apply_resize(hwnd, &mut state, 384);
+                    apply_resize(hwnd, state_cell, 384);
                 }
                 CMD_EXIT => {
                     let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd);
@@ -838,18 +874,26 @@ unsafe extern "system" fn wnd_proc(
             LRESULT(0)
         }
         WM_DESTROY => {
-            let state = state_cell.borrow();
-            save_tap_count(state.tap_count);
-            if !state.keyboard_hook.is_invalid() {
-                let _ = UnhookWindowsHookEx(state.keyboard_hook);
+            let (tap_count, keyboard_hook, mouse_hook, tray_icon) = {
+                let state = state_cell.borrow();
+                (
+                    state.tap_count,
+                    state.keyboard_hook,
+                    state.mouse_hook,
+                    state.tray_icon,
+                )
+            };
+            save_tap_count(tap_count);
+            if !keyboard_hook.is_invalid() {
+                let _ = UnhookWindowsHookEx(keyboard_hook);
             }
-            if !state.mouse_hook.is_invalid() {
-                let _ = UnhookWindowsHookEx(state.mouse_hook);
+            if !mouse_hook.is_invalid() {
+                let _ = UnhookWindowsHookEx(mouse_hook);
             }
-            if !state.tray_icon.is_invalid() {
-                let nid = make_notify_icon_data(hwnd, state.tray_icon);
+            if !tray_icon.is_invalid() {
+                let nid = make_notify_icon_data(hwnd, tray_icon);
                 let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
-                let _ = DestroyIcon(state.tray_icon);
+                let _ = DestroyIcon(tray_icon);
             }
             HOOK_TARGET_HWND.store(0, Ordering::Relaxed);
             PostQuitMessage(0);
