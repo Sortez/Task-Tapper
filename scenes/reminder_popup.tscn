@@ -1,0 +1,78 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/reminder_popup.gd" id="1_rem"]
+
+[node name="ReminderPopup" type="Window"]
+title = "Kuromi Check-In"
+size = Vector2i(370, 170)
+visible = false
+unresizable = true
+always_on_top = true
+script = ExtResource("1_rem")
+
+[node name="Bg" type="PanelContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="Bg"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TopRow" type="HBoxContainer" parent="Bg/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="Portrait" type="TextureRect" parent="Bg/VBox/TopRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TextCol" type="VBoxContainer" parent="Bg/VBox/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Headline" type="Label" parent="Bg/VBox/TopRow/TextCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Kuromi Check-In!"
+
+[node name="Body" type="Label" parent="Bg/VBox/TopRow/TextCol"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 12
+text = "Still working on your task?"
+autowrap_mode = 3
+
+[node name="BtnRow" type="HBoxContainer" parent="Bg/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="ExtendBtn" type="Button" parent="Bg/VBox/BtnRow"]
+layout_mode = 2
+text = "Extend +1h"
+
+[node name="SolveBtn" type="Button" parent="Bg/VBox/BtnRow"]
+layout_mode = 2
+text = "Solved! ✓"
+
+[node name="OpenTasksBtn" type="Button" parent="Bg/VBox/BtnRow"]
+layout_mode = 2
+text = "Open Tasks"
+
+[node name="AddTaskBtn" type="Button" parent="Bg/VBox/BtnRow"]
+visible = false
+layout_mode = 2
+text = "Add a Task"
+
+[node name="LaterBtn" type="Button" parent="Bg/VBox/BtnRow"]
+visible = false
+layout_mode = 2
+text = "Later (30m)"

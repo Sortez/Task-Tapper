@@ -1,43 +1,13 @@
 extends Control
 
-const COSTUMES := {
-	"classic": {
-		"idle": preload("res://assets/kuromi_idle.png"),
-		"right": preload("res://assets/kuromi_right_hit.png"),
-		"left": preload("res://assets/kuromi_left_hit.png"),
-		"badge_bg": Color(0.118, 0.094, 0.157, 0.93),
-		"badge_border": Color(1.0, 0.549, 0.776, 1.0),
-		"badge_shadow": Color(0.071, 0.051, 0.102, 0.95),
-		"badge_text": Color(1.0, 0.910, 0.957, 1.0),
-		"badge_text_outline": Color(0.169, 0.106, 0.220, 1.0),
-	},
-	"dino": {
-		"idle": preload("res://assets/kuromi_dino_idle.png"),
-		"right": preload("res://assets/kuromi_dino_right_hit.png"),
-		"left": preload("res://assets/kuromi_dino_left_hit.png"),
-		"badge_bg": Color(0.133, 0.290, 0.173, 0.93),
-		"badge_border": Color(0.773, 0.933, 0.463, 1.0),
-		"badge_shadow": Color(0.078, 0.180, 0.106, 0.95),
-		"badge_text": Color(0.957, 1.0, 0.863, 1.0),
-		"badge_text_outline": Color(0.094, 0.220, 0.125, 1.0),
-	},
-	"spiderman": {
-		"idle": preload("res://assets/kuromi_spidey_idle.png"),
-		"right": preload("res://assets/kuromi_spidey_right_hit.png"),
-		"left": preload("res://assets/kuromi_spidey_left_hit.png"),
-		"badge_bg": Color(0.078, 0.149, 0.310, 0.94),
-		"badge_border": Color(0.910, 0.137, 0.180, 1.0),
-		"badge_shadow": Color(0.043, 0.067, 0.141, 0.95),
-		"badge_text": Color(1.0, 1.0, 1.0, 1.0),
-		"badge_text_outline": Color(0.102, 0.039, 0.063, 1.0),
-	},
-}
-
 const SETTINGS_PATH := "user://settings.cfg"
 const MIN_SIZE := 128
 const MAX_SIZE := 512
 const SIZE_STEP := 32
 const RELEASE_HOLD_SEC := 0.08
+
+const TASK_REMINDER_SEC := 3600.0
+const IDLE_PROMPT_SEC := 1800.0
 
 const KIND_KEYBOARD := 1
 const KIND_MOUSE := 2
@@ -45,19 +15,11 @@ const KIND_MOUSE := 2
 const MOUSE_LEFT := 1
 const MOUSE_RIGHT := 2
 
-const CMD_COUNT_HEADER := 0
-const CMD_TOGGLE_VISIBLE := 1
-const CMD_TOGGLE_COUNTER := 2
-const CMD_RESET_COUNTER := 3
-const CMD_ALWAYS_ON_TOP := 4
-const CMD_SIZE_SMALL := 5
-const CMD_SIZE_MEDIUM := 6
-const CMD_SIZE_LARGE := 7
-const CMD_EXIT := 8
-const CMD_ALTERNATE_HANDS := 9
-const CMD_COSTUME_CLASSIC := 10
-const CMD_COSTUME_DINO := 11
-const CMD_COSTUME_SPIDERMAN := 12
+const TRAY_CMD_COUNT_HEADER := 0
+const TRAY_CMD_OPEN_STUDIO := 1
+const TRAY_CMD_OPEN_TASKS := 2
+const TRAY_CMD_TOGGLE_VISIBLE := 3
+const TRAY_CMD_EXIT := 4
 
 const LEFT_KEYBOARD_VKS := {
 	0x1B: true, # Esc
@@ -80,9 +42,10 @@ enum Pose { IDLE, RIGHT_HAND, LEFT_HAND }
 @onready var sprite: TextureRect = $KuromiSprite
 @onready var counter_badge: PanelContainer = $CounterBadge
 @onready var counter_label: Label = $CounterBadge/CounterLabel
-@onready var context_menu: PopupMenu = $ContextMenu
 @onready var tray_menu: PopupMenu = $TrayMenu
 @onready var tray_icon: StatusIndicator = $TrayIcon
+@onready var hub_window: Window = $HubWindow
+@onready var reminder_popup: Window = $ReminderPopup
 
 var _udp := PacketPeerUDP.new()
 var _hook_pid: int = -1
@@ -93,12 +56,21 @@ var _current_pose: Pose = Pose.IDLE
 var _bounce_tween: Tween
 
 var _tap_count: int = 0
+var _solved_tasks: int = 0
 var _show_counter: bool = true
 var _always_on_top: bool = true
 var _kuromi_visible: bool = true
 var _alternate_hands: bool = true
 var _costume: String = "classic"
+var _counter_deco: String = "match_costume"
 var _window_size: int = 256
+
+var _tasks: Array[Dictionary] = []
+var _next_task_seq: int = 1
+var _pending_task_id: String = ""
+var _counting_paused: bool = false
+var _idle_prompt_timer: float = IDLE_PROMPT_SEC
+var _hub_tick_accum: float = 0.0
 
 
 func _ready() -> void:
@@ -108,7 +80,8 @@ func _ready() -> void:
 	sprite.pivot_offset = size * 0.5
 
 	_update_counter_ui()
-	_setup_menus()
+	_setup_tray_menu()
+	_connect_ui_signals()
 
 	if DisplayServer.get_name() == "headless":
 		return
@@ -125,7 +98,7 @@ func _configure_window() -> void:
 	win.transparent_bg = true
 	win.always_on_top = _always_on_top
 	win.size = Vector2i(_window_size, _window_size)
-	_apply_badge_scale()
+	_apply_badge_theme()
 
 	var usable := DisplayServer.screen_get_usable_rect()
 	var saved_pos := _load_saved_position()
@@ -148,7 +121,7 @@ func _setup_tray_icon() -> void:
 func _update_tray_icon() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var idle_tex: Texture2D = COSTUMES[_costume]["idle"]
+	var idle_tex: Texture2D = TaskTapperData.COSTUMES.get(_costume, TaskTapperData.COSTUMES["classic"])["idle"]
 	var img := idle_tex.get_image()
 	if img != null:
 		var head := img.get_region(Rect2i(192, 150, 640, 640))
@@ -156,44 +129,72 @@ func _update_tray_icon() -> void:
 		tray_icon.icon = ImageTexture.create_from_image(head)
 
 
-func _setup_menus() -> void:
-	for menu in [context_menu, tray_menu]:
-		menu.clear()
-		menu.add_item("Taps: 0", CMD_COUNT_HEADER)
-		menu.set_item_disabled(0, true)
-		menu.add_separator()
-		menu.add_check_item("Show Kuromi", CMD_TOGGLE_VISIBLE)
-		menu.add_check_item("Show Counter", CMD_TOGGLE_COUNTER)
-		menu.add_item("Reset Counter", CMD_RESET_COUNTER)
-		menu.add_check_item("Alternate Hands", CMD_ALTERNATE_HANDS)
-		menu.add_check_item("Always on Top", CMD_ALWAYS_ON_TOP)
-		menu.add_separator()
-		menu.add_check_item("Costume: Classic", CMD_COSTUME_CLASSIC)
-		menu.add_check_item("Costume: Green Dino", CMD_COSTUME_DINO)
-		menu.add_check_item("Costume: Spider-Man", CMD_COSTUME_SPIDERMAN)
-		menu.add_separator()
-		menu.add_check_item("Size: Small (192px)", CMD_SIZE_SMALL)
-		menu.add_check_item("Size: Medium (256px)", CMD_SIZE_MEDIUM)
-		menu.add_check_item("Size: Large (384px)", CMD_SIZE_LARGE)
-		menu.add_separator()
-		menu.add_item("Exit", CMD_EXIT)
-		menu.id_pressed.connect(_on_menu_id_pressed)
-	_sync_menu_state(context_menu)
-	_sync_menu_state(tray_menu)
+func _setup_tray_menu() -> void:
+	tray_menu.clear()
+	tray_menu.add_item("Taps: 0", TRAY_CMD_COUNT_HEADER)
+	tray_menu.set_item_disabled(0, true)
+	tray_menu.add_item("Open Studio", TRAY_CMD_OPEN_STUDIO)
+	tray_menu.add_item("Open Tasks", TRAY_CMD_OPEN_TASKS)
+	tray_menu.add_separator()
+	tray_menu.add_check_item("Show Kuromi", TRAY_CMD_TOGGLE_VISIBLE)
+	tray_menu.add_item("Exit", TRAY_CMD_EXIT)
+	tray_menu.id_pressed.connect(_on_tray_menu_id_pressed)
+	_sync_tray_menu()
 
 
-func _sync_menu_state(menu: PopupMenu) -> void:
-	menu.set_item_text(menu.get_item_index(CMD_COUNT_HEADER), "Taps: %s" % _format_count(_tap_count))
-	menu.set_item_checked(menu.get_item_index(CMD_TOGGLE_VISIBLE), _kuromi_visible)
-	menu.set_item_checked(menu.get_item_index(CMD_TOGGLE_COUNTER), _show_counter)
-	menu.set_item_checked(menu.get_item_index(CMD_ALTERNATE_HANDS), _alternate_hands)
-	menu.set_item_checked(menu.get_item_index(CMD_ALWAYS_ON_TOP), _always_on_top)
-	menu.set_item_checked(menu.get_item_index(CMD_COSTUME_CLASSIC), _costume == "classic")
-	menu.set_item_checked(menu.get_item_index(CMD_COSTUME_DINO), _costume == "dino")
-	menu.set_item_checked(menu.get_item_index(CMD_COSTUME_SPIDERMAN), _costume == "spiderman")
-	menu.set_item_checked(menu.get_item_index(CMD_SIZE_SMALL), _window_size == 192)
-	menu.set_item_checked(menu.get_item_index(CMD_SIZE_MEDIUM), _window_size == 256)
-	menu.set_item_checked(menu.get_item_index(CMD_SIZE_LARGE), _window_size == 384)
+func _sync_tray_menu() -> void:
+	var suffix := " (Paused)" if _counting_paused else ""
+	tray_menu.set_item_text(
+		tray_menu.get_item_index(TRAY_CMD_COUNT_HEADER),
+		"Taps: %s%s" % [TaskTapperData.format_count(_tap_count), suffix]
+	)
+	tray_menu.set_item_checked(tray_menu.get_item_index(TRAY_CMD_TOGGLE_VISIBLE), _kuromi_visible)
+
+
+func _connect_ui_signals() -> void:
+	hub_window.costume_selected.connect(_set_costume)
+	hub_window.counter_deco_selected.connect(_set_counter_deco)
+	hub_window.size_selected.connect(_resize_window)
+	hub_window.always_on_top_toggled.connect(func(enabled: bool):
+		_always_on_top = enabled
+		if DisplayServer.get_name() != "headless":
+			get_window().always_on_top = _always_on_top
+		_save_settings()
+		_refresh_hub_if_visible()
+	)
+	hub_window.alternate_hands_toggled.connect(func(enabled: bool):
+		_alternate_hands = enabled
+		_save_settings()
+		_refresh_hub_if_visible()
+	)
+	hub_window.show_counter_toggled.connect(func(enabled: bool):
+		_show_counter = enabled
+		_update_counter_ui()
+		_save_settings()
+		_refresh_hub_if_visible()
+	)
+	hub_window.reset_counter_requested.connect(func():
+		_tap_count = 0
+		_update_counter_ui()
+		_save_settings()
+		_sync_tray_menu()
+		_refresh_hub_if_visible()
+	)
+	hub_window.quit_requested.connect(func(): get_tree().quit())
+
+	hub_window.task_added.connect(add_task)
+	hub_window.task_extended.connect(extend_task)
+	hub_window.task_solved.connect(solve_task)
+	hub_window.task_deleted.connect(delete_task)
+	hub_window.test_reminder_requested.connect(_trigger_test_reminder)
+
+	reminder_popup.extend_task_clicked.connect(extend_task)
+	reminder_popup.solve_task_clicked.connect(solve_task)
+	reminder_popup.open_tasks_clicked.connect(func(): _open_hub("tasks"))
+	reminder_popup.idle_dismissed.connect(func():
+		_idle_prompt_timer = IDLE_PROMPT_SEC
+		_save_settings()
+	)
 
 
 func _start_input_hook() -> void:
@@ -220,7 +221,6 @@ func _resolve_hook_path() -> String:
 		if FileAccess.file_exists(path):
 			return path
 
-	# Exported single-file build: extract embedded bin/input-hook.exe to user://
 	if FileAccess.file_exists("res://bin/input-hook.exe"):
 		var embedded := FileAccess.get_file_as_bytes("res://bin/input-hook.exe")
 		if embedded.is_empty():
@@ -255,13 +255,7 @@ func _process(delta: float) -> void:
 		if is_down:
 			if not _pressed_inputs.has(input_key):
 				_pressed_inputs[input_key] = true
-				_tap_count += 1
-				if _tap_count % 25 == 0:
-					_save_settings()
-				_update_counter_ui()
-				_set_pose(_classify_input(kind, code))
-				_play_tap_bounce()
-				_release_timer = RELEASE_HOLD_SEC
+				register_tap(kind, code)
 		else:
 			_pressed_inputs.erase(input_key)
 			if _pressed_inputs.is_empty() and _release_timer <= 0.0:
@@ -271,6 +265,130 @@ func _process(delta: float) -> void:
 		_release_timer -= delta
 		if _release_timer <= 0.0 and _pressed_inputs.is_empty() and _current_pose != Pose.IDLE:
 			_set_pose(Pose.IDLE)
+
+	tick_task_timers(delta)
+
+
+func register_tap(kind: int, code: int) -> void:
+	if not _counting_paused:
+		_tap_count += 1
+		if _tap_count % 25 == 0:
+			_save_settings()
+		_update_counter_ui()
+		_sync_tray_menu()
+		_refresh_hub_if_visible()
+
+	_set_pose(_classify_input(kind, code))
+	_play_tap_bounce()
+	_release_timer = RELEASE_HOLD_SEC
+
+
+func tick_task_timers(delta: float) -> void:
+	if _tasks.is_empty():
+		if _counting_paused:
+			_counting_paused = false
+			_pending_task_id = ""
+			_update_counter_ui()
+		_idle_prompt_timer -= delta
+		if _idle_prompt_timer <= 0.0:
+			_idle_prompt_timer = IDLE_PROMPT_SEC
+			_save_settings()
+			if DisplayServer.get_name() != "headless":
+				reminder_popup.show_idle_prompt(_costume, _overlay_rect())
+	else:
+		if not _counting_paused:
+			for t in _tasks:
+				t["remaining_sec"] = float(t["remaining_sec"]) - delta
+				if float(t["remaining_sec"]) <= 0.0:
+					t["remaining_sec"] = 0.0
+					_pending_task_id = str(t["id"])
+					_counting_paused = true
+					_update_counter_ui()
+					_sync_tray_menu()
+					_save_settings()
+					_refresh_hub_if_visible()
+					if DisplayServer.get_name() != "headless":
+						reminder_popup.show_task_reminder(_pending_task_id, str(t["title"]), _costume, _overlay_rect())
+					break
+
+	if hub_window.visible:
+		_hub_tick_accum += delta
+		if _hub_tick_accum >= 0.5:
+			_hub_tick_accum = 0.0
+			hub_window.update_tasks_view(_build_state_snapshot())
+
+
+func add_task(title: String) -> String:
+	var clean := title.strip_edges()
+	if clean.is_empty():
+		return ""
+	var tid := "task_%d" % _next_task_seq
+	_next_task_seq += 1
+	_tasks.append({
+		"id": tid,
+		"title": clean,
+		"remaining_sec": TASK_REMINDER_SEC,
+	})
+	_idle_prompt_timer = IDLE_PROMPT_SEC
+	_save_settings()
+	_refresh_hub_if_visible()
+	return tid
+
+
+func extend_task(task_id: String) -> void:
+	for t in _tasks:
+		if str(t["id"]) == task_id:
+			t["remaining_sec"] = TASK_REMINDER_SEC
+			break
+	if _pending_task_id == task_id:
+		_pending_task_id = ""
+		_counting_paused = false
+		_update_counter_ui()
+		_sync_tray_menu()
+	_save_settings()
+	_refresh_hub_if_visible()
+
+
+func solve_task(task_id: String) -> void:
+	for i in range(_tasks.size() - 1, -1, -1):
+		if str(_tasks[i]["id"]) == task_id:
+			_tasks.remove_at(i)
+			_solved_tasks += 1
+			break
+	if _pending_task_id == task_id:
+		_pending_task_id = ""
+		_counting_paused = false
+	if _tasks.is_empty():
+		_idle_prompt_timer = IDLE_PROMPT_SEC
+	_update_counter_ui()
+	_sync_tray_menu()
+	_save_settings()
+	_refresh_hub_if_visible()
+
+
+func delete_task(task_id: String) -> void:
+	for i in range(_tasks.size() - 1, -1, -1):
+		if str(_tasks[i]["id"]) == task_id:
+			_tasks.remove_at(i)
+			break
+	if _pending_task_id == task_id:
+		_pending_task_id = ""
+		_counting_paused = false
+	if _tasks.is_empty():
+		_idle_prompt_timer = IDLE_PROMPT_SEC
+	_update_counter_ui()
+	_sync_tray_menu()
+	_save_settings()
+	_refresh_hub_if_visible()
+
+
+func _trigger_test_reminder() -> void:
+	if _tasks.is_empty():
+		_idle_prompt_timer = 0.0
+		tick_task_timers(0.0)
+	else:
+		_tasks[0]["remaining_sec"] = 0.0
+		tick_task_timers(0.0)
 
 
 func _classify_input(kind: int, code: int) -> Pose:
@@ -286,7 +404,7 @@ func _classify_input(kind: int, code: int) -> Pose:
 		_space_toggle = not _space_toggle
 		return Pose.RIGHT_HAND if _space_toggle else Pose.LEFT_HAND
 
-	if code == 0x20: # Spacebar
+	if code == 0x20:
 		_space_toggle = not _space_toggle
 		return Pose.RIGHT_HAND if _space_toggle else Pose.LEFT_HAND
 
@@ -303,7 +421,7 @@ func _set_pose(pose: Pose) -> void:
 
 
 func _apply_current_pose_texture() -> void:
-	var set_data: Dictionary = COSTUMES.get(_costume, COSTUMES["classic"])
+	var set_data: Dictionary = TaskTapperData.COSTUMES.get(_costume, TaskTapperData.COSTUMES["classic"])
 	match _current_pose:
 		Pose.IDLE:
 			sprite.texture = set_data["idle"]
@@ -314,15 +432,23 @@ func _apply_current_pose_texture() -> void:
 
 
 func _set_costume(costume_id: String) -> void:
-	if not COSTUMES.has(costume_id) or _costume == costume_id:
+	if not TaskTapperData.COSTUMES.has(costume_id) or _costume == costume_id:
 		return
 	_costume = costume_id
 	_apply_current_pose_texture()
 	_apply_badge_theme()
 	_update_tray_icon()
 	_save_settings()
-	_sync_menu_state(context_menu)
-	_sync_menu_state(tray_menu)
+	_refresh_hub_if_visible()
+
+
+func _set_counter_deco(deco_id: String) -> void:
+	if not TaskTapperData.COUNTER_DECORATIONS.has(deco_id) or _counter_deco == deco_id:
+		return
+	_counter_deco = deco_id
+	_apply_badge_theme()
+	_save_settings()
+	_refresh_hub_if_visible()
 
 
 func _play_tap_bounce() -> void:
@@ -340,62 +466,75 @@ func _gui_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			DisplayServer.window_start_drag()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			_sync_menu_state(context_menu)
-			var pos := DisplayServer.mouse_get_position()
-			context_menu.popup(Rect2i(pos, Vector2i.ZERO))
+			_open_hub("tasks" if _counting_paused else "customization")
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_resize_window(_window_size + SIZE_STEP)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_resize_window(_window_size - SIZE_STEP)
 
 
+func _open_hub(page: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	hub_window.update_state(_build_state_snapshot())
+	hub_window.switch_page(page)
+	hub_window.popup_centered()
+	hub_window.grab_focus()
+
+
+func _refresh_hub_if_visible() -> void:
+	if hub_window.visible:
+		hub_window.update_state(_build_state_snapshot())
+
+
+func _build_state_snapshot() -> Dictionary:
+	return {
+		"tap_count": _tap_count,
+		"solved_tasks": _solved_tasks,
+		"counting_paused": _counting_paused,
+		"pending_task_id": _pending_task_id,
+		"show_counter": _show_counter,
+		"always_on_top": _always_on_top,
+		"alternate_hands": _alternate_hands,
+		"costume": _costume,
+		"counter_deco": _counter_deco,
+		"window_size": _window_size,
+		"tasks": _tasks.duplicate(true),
+		"idle_prompt_sec": _idle_prompt_timer,
+	}
+
+
+func _overlay_rect() -> Rect2i:
+	if DisplayServer.get_name() == "headless":
+		return Rect2i(0, 0, _window_size, _window_size)
+	var win := get_window()
+	return Rect2i(win.position, win.size)
+
+
 func _on_tray_pressed(mouse_button: int, _position: Vector2i) -> void:
 	if mouse_button == MOUSE_BUTTON_LEFT:
 		_toggle_kuromi_visible()
 	elif mouse_button == MOUSE_BUTTON_RIGHT:
-		_sync_menu_state(tray_menu)
+		_sync_tray_menu()
 
 
-func _on_menu_id_pressed(id: int) -> void:
+func _on_tray_menu_id_pressed(id: int) -> void:
 	match id:
-		CMD_TOGGLE_VISIBLE:
+		TRAY_CMD_OPEN_STUDIO:
+			_open_hub("customization")
+		TRAY_CMD_OPEN_TASKS:
+			_open_hub("tasks")
+		TRAY_CMD_TOGGLE_VISIBLE:
 			_toggle_kuromi_visible()
-		CMD_TOGGLE_COUNTER:
-			_show_counter = not _show_counter
-			_update_counter_ui()
-			_save_settings()
-		CMD_RESET_COUNTER:
-			_tap_count = 0
-			_update_counter_ui()
-			_save_settings()
-		CMD_ALTERNATE_HANDS:
-			_alternate_hands = not _alternate_hands
-			_save_settings()
-		CMD_ALWAYS_ON_TOP:
-			_always_on_top = not _always_on_top
-			get_window().always_on_top = _always_on_top
-			_save_settings()
-		CMD_COSTUME_CLASSIC:
-			_set_costume("classic")
-		CMD_COSTUME_DINO:
-			_set_costume("dino")
-		CMD_COSTUME_SPIDERMAN:
-			_set_costume("spiderman")
-		CMD_SIZE_SMALL:
-			_resize_window(192)
-		CMD_SIZE_MEDIUM:
-			_resize_window(256)
-		CMD_SIZE_LARGE:
-			_resize_window(384)
-		CMD_EXIT:
+		TRAY_CMD_EXIT:
 			get_tree().quit()
-	_sync_menu_state(tray_menu)
 
 
 func _toggle_kuromi_visible() -> void:
 	_kuromi_visible = not _kuromi_visible
-	get_window().visible = _kuromi_visible
-	_sync_menu_state(tray_menu)
+	if DisplayServer.get_name() != "headless":
+		get_window().visible = _kuromi_visible
+	_sync_tray_menu()
 
 
 func _resize_window(new_size: int) -> void:
@@ -403,70 +542,57 @@ func _resize_window(new_size: int) -> void:
 	if clamped == _window_size:
 		return
 	_window_size = clamped
-	get_window().size = Vector2i(clamped, clamped)
+	if DisplayServer.get_name() != "headless":
+		get_window().size = Vector2i(clamped, clamped)
 	sprite.pivot_offset = Vector2(clamped, clamped) * 0.5
-	_apply_badge_scale()
-	_save_settings()
-
-
-func _apply_badge_scale() -> void:
 	_apply_badge_theme()
+	_save_settings()
+	_refresh_hub_if_visible()
 
 
 func _apply_badge_theme() -> void:
-	var c: Dictionary = COSTUMES.get(_costume, COSTUMES["classic"])
-	var font_sz := 8 if _window_size < 200 else (11 if _window_size < 350 else 15)
-	var border_w := 2 if _window_size < 350 else 3
-	var pad_x := 5.0 if _window_size < 200 else (7.0 if _window_size < 350 else 10.0)
-	var pad_y := 1.0 if _window_size < 200 else (2.0 if _window_size < 350 else 3.0)
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = c["badge_bg"]
-	style.border_color = c["badge_border"]
-	style.set_border_width_all(border_w)
-	style.set_corner_radius_all(6)
-	style.shadow_color = c["badge_shadow"]
-	style.shadow_size = 2
-	style.shadow_offset = Vector2(0, 1)
-	style.content_margin_left = pad_x
-	style.content_margin_right = pad_x
-	style.content_margin_top = pad_y
-	style.content_margin_bottom = pad_y
-	counter_badge.add_theme_stylebox_override("panel", style)
-
-	counter_label.add_theme_font_size_override("font_size", font_sz)
-	counter_label.add_theme_color_override("font_color", c["badge_text"])
-	counter_label.add_theme_color_override("font_outline_color", c["badge_text_outline"])
-	counter_label.add_theme_constant_override("outline_size", 2)
+	TaskTapperData.apply_counter_badge_style(
+		counter_badge, counter_label, _costume, _counter_deco, _window_size, _counting_paused
+	)
 
 
 func _update_counter_ui() -> void:
 	counter_badge.visible = _show_counter
-	counter_label.text = _format_count(_tap_count)
-
-
-func _format_count(n: int) -> String:
-	var s := str(n)
-	var out := ""
-	var count := 0
-	for i in range(s.length() - 1, -1, -1):
-		if count > 0 and count % 3 == 0:
-			out = "," + out
-		out = s[i] + out
-		count += 1
-	return out
+	var txt := TaskTapperData.format_count(_tap_count)
+	counter_label.text = ("⏸ " + txt) if _counting_paused else txt
+	_apply_badge_theme()
 
 
 func _load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		_tap_count = int(cfg.get_value("stats", "tap_count", 0))
+		_solved_tasks = int(cfg.get_value("stats", "solved_tasks", 0))
 		_show_counter = bool(cfg.get_value("ui", "show_counter", true))
 		_always_on_top = bool(cfg.get_value("ui", "always_on_top", true))
 		_alternate_hands = bool(cfg.get_value("ui", "alternate_hands", true))
+
 		var saved_costume := str(cfg.get_value("ui", "costume", "classic"))
-		_costume = saved_costume if COSTUMES.has(saved_costume) else "classic"
+		_costume = saved_costume if TaskTapperData.COSTUMES.has(saved_costume) else "classic"
+
+		var saved_deco := str(cfg.get_value("ui", "counter_deco", "match_costume"))
+		_counter_deco = saved_deco if TaskTapperData.COUNTER_DECORATIONS.has(saved_deco) else "match_costume"
+
 		_window_size = clampi(int(cfg.get_value("ui", "window_size", 256)), MIN_SIZE, MAX_SIZE)
+
+		var raw_tasks = cfg.get_value("tasks", "items", [])
+		if raw_tasks is Array:
+			_tasks.clear()
+			for item in raw_tasks:
+				if item is Dictionary and item.has("title"):
+					var tid := str(item.get("id", "task_%d" % _next_task_seq))
+					_next_task_seq += 1
+					_tasks.append({
+						"id": tid,
+						"title": str(item["title"]),
+						"remaining_sec": clampf(float(item.get("remaining_sec", TASK_REMINDER_SEC)), 1.0, TASK_REMINDER_SEC),
+					})
+		_idle_prompt_timer = clampf(float(cfg.get_value("tasks", "idle_prompt_sec", IDLE_PROMPT_SEC)), 1.0, IDLE_PROMPT_SEC)
 
 
 func _load_saved_position() -> Vector2i:
@@ -481,13 +607,17 @@ func _load_saved_position() -> Vector2i:
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("stats", "tap_count", _tap_count)
+	cfg.set_value("stats", "solved_tasks", _solved_tasks)
 	cfg.set_value("ui", "show_counter", _show_counter)
 	cfg.set_value("ui", "always_on_top", _always_on_top)
 	cfg.set_value("ui", "alternate_hands", _alternate_hands)
 	cfg.set_value("ui", "costume", _costume)
+	cfg.set_value("ui", "counter_deco", _counter_deco)
 	cfg.set_value("ui", "window_size", _window_size)
 	if DisplayServer.get_name() != "headless":
 		cfg.set_value("ui", "window_pos", get_window().position)
+	cfg.set_value("tasks", "items", _tasks)
+	cfg.set_value("tasks", "idle_prompt_sec", _idle_prompt_timer)
 	cfg.save(SETTINGS_PATH)
 
 

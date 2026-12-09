@@ -1,6 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/hub_window.tscn" id="2_hub"]
+[ext_resource type="PackedScene" path="res://scenes/reminder_popup.tscn" id="3_rem"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 bg_color = Color(0.117647, 0.0941176, 0.156863, 0.921569)
@@ -63,9 +65,11 @@ text = "0"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="ContextMenu" type="PopupMenu" parent="."]
-
 [node name="TrayMenu" type="PopupMenu" parent="."]
 
 [node name="TrayIcon" type="StatusIndicator" parent="."]
 tooltip = "Task-Tapper (Kuromi)"
+
+[node name="HubWindow" parent="." instance=ExtResource("2_hub")]
+
+[node name="ReminderPopup" parent="." instance=ExtResource("3_rem")]
