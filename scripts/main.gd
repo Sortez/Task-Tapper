@@ -1,8 +1,22 @@
 extends Control
 
-const TEX_IDLE := preload("res://assets/kuromi_idle.png")
-const TEX_RIGHT := preload("res://assets/kuromi_right_hit.png")
-const TEX_LEFT := preload("res://assets/kuromi_left_hit.png")
+const COSTUMES := {
+	"classic": {
+		"idle": preload("res://assets/kuromi_idle.png"),
+		"right": preload("res://assets/kuromi_right_hit.png"),
+		"left": preload("res://assets/kuromi_left_hit.png"),
+	},
+	"dino": {
+		"idle": preload("res://assets/kuromi_dino_idle.png"),
+		"right": preload("res://assets/kuromi_dino_right_hit.png"),
+		"left": preload("res://assets/kuromi_dino_left_hit.png"),
+	},
+	"spiderman": {
+		"idle": preload("res://assets/kuromi_spidey_idle.png"),
+		"right": preload("res://assets/kuromi_spidey_right_hit.png"),
+		"left": preload("res://assets/kuromi_spidey_left_hit.png"),
+	},
+}
 
 const SETTINGS_PATH := "user://settings.cfg"
 const MIN_SIZE := 128
@@ -26,6 +40,9 @@ const CMD_SIZE_MEDIUM := 6
 const CMD_SIZE_LARGE := 7
 const CMD_EXIT := 8
 const CMD_ALTERNATE_HANDS := 9
+const CMD_COSTUME_CLASSIC := 10
+const CMD_COSTUME_DINO := 11
+const CMD_COSTUME_SPIDERMAN := 12
 
 const LEFT_KEYBOARD_VKS := {
 	0x1B: true, # Esc
@@ -65,14 +82,15 @@ var _show_counter: bool = true
 var _always_on_top: bool = true
 var _kuromi_visible: bool = true
 var _alternate_hands: bool = true
+var _costume: String = "classic"
 var _window_size: int = 256
 
 
 func _ready() -> void:
-	sprite.texture = TEX_IDLE
+	_load_settings()
+	_apply_current_pose_texture()
 	sprite.pivot_offset = size * 0.5
 
-	_load_settings()
 	_update_counter_ui()
 	_setup_menus()
 
@@ -105,14 +123,21 @@ func _configure_window() -> void:
 
 
 func _setup_tray_icon() -> void:
-	var img := TEX_IDLE.get_image()
+	_update_tray_icon()
+	tray_icon.tooltip = "Task-Tapper (Kuromi)"
+	tray_icon.menu = tray_menu.get_path()
+	tray_icon.pressed.connect(_on_tray_pressed)
+
+
+func _update_tray_icon() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var idle_tex: Texture2D = COSTUMES[_costume]["idle"]
+	var img := idle_tex.get_image()
 	if img != null:
 		var head := img.get_region(Rect2i(192, 150, 640, 640))
 		head.resize(32, 32, Image.INTERPOLATE_NEAREST)
 		tray_icon.icon = ImageTexture.create_from_image(head)
-	tray_icon.tooltip = "Task-Tapper (Kuromi)"
-	tray_icon.menu = tray_menu.get_path()
-	tray_icon.pressed.connect(_on_tray_pressed)
 
 
 func _setup_menus() -> void:
@@ -126,6 +151,10 @@ func _setup_menus() -> void:
 		menu.add_item("Reset Counter", CMD_RESET_COUNTER)
 		menu.add_check_item("Alternate Hands", CMD_ALTERNATE_HANDS)
 		menu.add_check_item("Always on Top", CMD_ALWAYS_ON_TOP)
+		menu.add_separator()
+		menu.add_check_item("Costume: Classic", CMD_COSTUME_CLASSIC)
+		menu.add_check_item("Costume: Green Dino", CMD_COSTUME_DINO)
+		menu.add_check_item("Costume: Spider-Man", CMD_COSTUME_SPIDERMAN)
 		menu.add_separator()
 		menu.add_check_item("Size: Small (192px)", CMD_SIZE_SMALL)
 		menu.add_check_item("Size: Medium (256px)", CMD_SIZE_MEDIUM)
@@ -143,6 +172,9 @@ func _sync_menu_state(menu: PopupMenu) -> void:
 	menu.set_item_checked(menu.get_item_index(CMD_TOGGLE_COUNTER), _show_counter)
 	menu.set_item_checked(menu.get_item_index(CMD_ALTERNATE_HANDS), _alternate_hands)
 	menu.set_item_checked(menu.get_item_index(CMD_ALWAYS_ON_TOP), _always_on_top)
+	menu.set_item_checked(menu.get_item_index(CMD_COSTUME_CLASSIC), _costume == "classic")
+	menu.set_item_checked(menu.get_item_index(CMD_COSTUME_DINO), _costume == "dino")
+	menu.set_item_checked(menu.get_item_index(CMD_COSTUME_SPIDERMAN), _costume == "spiderman")
 	menu.set_item_checked(menu.get_item_index(CMD_SIZE_SMALL), _window_size == 192)
 	menu.set_item_checked(menu.get_item_index(CMD_SIZE_MEDIUM), _window_size == 256)
 	menu.set_item_checked(menu.get_item_index(CMD_SIZE_LARGE), _window_size == 384)
@@ -251,13 +283,29 @@ func _set_pose(pose: Pose) -> void:
 	if _current_pose == pose:
 		return
 	_current_pose = pose
-	match pose:
+	_apply_current_pose_texture()
+
+
+func _apply_current_pose_texture() -> void:
+	var set_data: Dictionary = COSTUMES.get(_costume, COSTUMES["classic"])
+	match _current_pose:
 		Pose.IDLE:
-			sprite.texture = TEX_IDLE
+			sprite.texture = set_data["idle"]
 		Pose.RIGHT_HAND:
-			sprite.texture = TEX_RIGHT
+			sprite.texture = set_data["right"]
 		Pose.LEFT_HAND:
-			sprite.texture = TEX_LEFT
+			sprite.texture = set_data["left"]
+
+
+func _set_costume(costume_id: String) -> void:
+	if not COSTUMES.has(costume_id) or _costume == costume_id:
+		return
+	_costume = costume_id
+	_apply_current_pose_texture()
+	_update_tray_icon()
+	_save_settings()
+	_sync_menu_state(context_menu)
+	_sync_menu_state(tray_menu)
 
 
 func _play_tap_bounce() -> void:
@@ -310,6 +358,12 @@ func _on_menu_id_pressed(id: int) -> void:
 			_always_on_top = not _always_on_top
 			get_window().always_on_top = _always_on_top
 			_save_settings()
+		CMD_COSTUME_CLASSIC:
+			_set_costume("classic")
+		CMD_COSTUME_DINO:
+			_set_costume("dino")
+		CMD_COSTUME_SPIDERMAN:
+			_set_costume("spiderman")
 		CMD_SIZE_SMALL:
 			_resize_window(192)
 		CMD_SIZE_MEDIUM:
@@ -367,6 +421,8 @@ func _load_settings() -> void:
 		_show_counter = bool(cfg.get_value("ui", "show_counter", true))
 		_always_on_top = bool(cfg.get_value("ui", "always_on_top", true))
 		_alternate_hands = bool(cfg.get_value("ui", "alternate_hands", true))
+		var saved_costume := str(cfg.get_value("ui", "costume", "classic"))
+		_costume = saved_costume if COSTUMES.has(saved_costume) else "classic"
 		_window_size = clampi(int(cfg.get_value("ui", "window_size", 256)), MIN_SIZE, MAX_SIZE)
 
 
@@ -385,6 +441,7 @@ func _save_settings() -> void:
 	cfg.set_value("ui", "show_counter", _show_counter)
 	cfg.set_value("ui", "always_on_top", _always_on_top)
 	cfg.set_value("ui", "alternate_hands", _alternate_hands)
+	cfg.set_value("ui", "costume", _costume)
 	cfg.set_value("ui", "window_size", _window_size)
 	if DisplayServer.get_name() != "headless":
 		cfg.set_value("ui", "window_pos", get_window().position)
