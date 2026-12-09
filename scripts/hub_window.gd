@@ -14,19 +14,20 @@ signal task_solved(task_id: String)
 signal task_deleted(task_id: String)
 signal test_reminder_requested()
 
-const C_CARAMEL := Color(0.553, 0.365, 0.255, 1.0)
-const C_CREAM := Color(1.0, 0.973, 0.925, 1.0)
-const C_CREAM_CARD := Color(0.976, 0.941, 0.878, 1.0)
-const C_SAND := Color(0.945, 0.890, 0.800, 1.0)
-const C_CIRCLE_BG := Color(0.953, 0.902, 0.827, 1.0)
-const C_HONEY := Color(1.0, 0.851, 0.569, 1.0)
-const C_HONEY_HOVER := Color(1.0, 0.890, 0.659, 1.0)
-const C_COCOA := Color(0.353, 0.231, 0.157, 1.0)
-const C_COCOA_MUTED := Color(0.545, 0.424, 0.337, 1.0)
-const C_GOLD_ACTIVE := Color(0.973, 0.784, 0.275, 1.0)
-const C_CARD_BORDER := Color(0.890, 0.831, 0.745, 1.0)
-const C_SAGE := Color(0.847, 0.925, 0.784, 1.0)
-const C_LILAC := Color(0.922, 0.886, 0.961, 1.0)
+const C_VELVET_BG := Color(0.102, 0.082, 0.137, 1.0)
+const C_PLUM_MAIN := Color(0.145, 0.118, 0.200, 1.0)
+const C_PLUM_CARD := Color(0.180, 0.145, 0.251, 1.0)
+const C_PLUM_DEEP := Color(0.106, 0.082, 0.157, 1.0)
+const C_PLUM_SOFT := Color(0.239, 0.192, 0.341, 1.0)
+const C_LAVENDER := Color(0.780, 0.651, 1.0, 1.0)
+const C_LAVENDER_HOVER := Color(0.847, 0.757, 1.0, 1.0)
+const C_KUROMI_PINK := Color(1.0, 0.549, 0.776, 1.0)
+const C_TEXT_LIGHT := Color(0.969, 0.941, 1.0, 1.0)
+const C_TEXT_MUTED := Color(0.741, 0.682, 0.831, 1.0)
+const C_TEXT_DARK := Color(0.102, 0.075, 0.149, 1.0)
+const C_BORDER := Color(0.275, 0.220, 0.376, 1.0)
+const C_MINT := Color(0.616, 0.878, 0.722, 1.0)
+const C_ROSE_QUIT := Color(0.878, 0.424, 0.533, 1.0)
 
 @onready var outer_frame: PanelContainer = $OuterFrame
 @onready var brand_label: Label = $OuterFrame/Layout/Sidebar/BrandLabel
@@ -195,10 +196,10 @@ func _update_summary_labels(tap_count: int, paused: bool, solved: int) -> void:
 
 	if paused:
 		status_label.text = "⏸ Paused for task\n%s taps" % TaskTapperData.format_count(tap_count)
-		status_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.55))
+		status_label.add_theme_color_override("font_color", Color(1.0, 0.737, 0.459))
 	else:
 		status_label.text = "● Counting active\n%s taps" % TaskTapperData.format_count(tap_count)
-		status_label.add_theme_color_override("font_color", Color(0.95, 0.98, 0.88))
+		status_label.add_theme_color_override("font_color", C_MINT)
 
 	var c_label: String = TaskTapperData.COSTUMES.get(costume_id, TaskTapperData.COSTUMES["classic"])["label"]
 	var d_label: String = TaskTapperData.COUNTER_DECORATIONS.get(deco_id, TaskTapperData.COUNTER_DECORATIONS["match_costume"])["label"]
@@ -224,12 +225,12 @@ func update_tasks_view(snap: Dictionary) -> void:
 
 	if paused:
 		tasks_status_label.text = "⏸ Tap counting is PAUSED — Extend or Solve your task to resume! (Solved: %d)" % solved
-		tasks_status_label.add_theme_color_override("font_color", Color(0.78, 0.34, 0.14))
+		tasks_status_label.add_theme_color_override("font_color", Color(1.0, 0.737, 0.459))
 	elif tasks.is_empty():
 		tasks_status_label.text = "No tasks listed — Kuromi asks what's next in %s (counting active • Solved: %d)" % [
 			TaskTapperData.format_duration(idle_sec), solved
 		]
-		tasks_status_label.add_theme_color_override("font_color", C_COCOA_MUTED)
+		tasks_status_label.add_theme_color_override("font_color", Color(0.812, 0.761, 0.902))
 	else:
 		var soonest: float = 3600.0
 		for t in tasks:
@@ -237,7 +238,7 @@ func update_tasks_view(snap: Dictionary) -> void:
 		tasks_status_label.text = "Next task check-in in %s (Solved: %d)" % [
 			TaskTapperData.format_duration(soonest), solved
 		]
-		tasks_status_label.add_theme_color_override("font_color", Color(0.24, 0.50, 0.24))
+		tasks_status_label.add_theme_color_override("font_color", C_MINT)
 
 	var sig := _compute_task_signature(tasks, pending_id)
 	if sig == _rendered_task_signature:
@@ -250,10 +251,10 @@ func update_tasks_view(snap: Dictionary) -> void:
 					var is_due: bool = (tid == pending_id) or rem <= 0.0
 					if is_due:
 						sub_lbl.text = "Check-in due! Extend or Solve to resume counting."
-						sub_lbl.add_theme_color_override("font_color", Color(0.78, 0.34, 0.14))
+						sub_lbl.add_theme_color_override("font_color", Color(1.0, 0.737, 0.459))
 					else:
 						sub_lbl.text = "Check-in in %s" % TaskTapperData.format_duration(rem)
-						sub_lbl.add_theme_color_override("font_color", C_COCOA_MUTED)
+						sub_lbl.add_theme_color_override("font_color", C_TEXT_MUTED)
 		return
 
 	_rendered_task_signature = sig
@@ -266,7 +267,7 @@ func update_tasks_view(snap: Dictionary) -> void:
 		var lbl := Label.new()
 		lbl.text = "No active tasks yet!\nAdd a task above to get 1-hour Kuromi check-ins, or leave it empty for gentle 30-minute \"What's next?\" prompts."
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_color_override("font_color", C_COCOA_MUTED)
+		lbl.add_theme_color_override("font_color", C_TEXT_MUTED)
 		lbl.add_theme_font_size_override("font_size", 13)
 		empty_card.add_child(lbl)
 		tasks_list.add_child(empty_card)
@@ -290,7 +291,7 @@ func update_tasks_view(snap: Dictionary) -> void:
 		var title_lbl := Label.new()
 		title_lbl.text = title_txt
 		title_lbl.add_theme_font_size_override("font_size", 14)
-		title_lbl.add_theme_color_override("font_color", C_COCOA)
+		title_lbl.add_theme_color_override("font_color", C_TEXT_LIGHT)
 		title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(title_lbl)
 
@@ -298,28 +299,28 @@ func update_tasks_view(snap: Dictionary) -> void:
 		sub_lbl.add_theme_font_size_override("font_size", 12)
 		if is_due:
 			sub_lbl.text = "Check-in due! Extend or Solve to resume counting."
-			sub_lbl.add_theme_color_override("font_color", Color(0.78, 0.34, 0.14))
+			sub_lbl.add_theme_color_override("font_color", Color(1.0, 0.737, 0.459))
 		else:
 			sub_lbl.text = "Check-in in %s" % TaskTapperData.format_duration(rem)
-			sub_lbl.add_theme_color_override("font_color", C_COCOA_MUTED)
+			sub_lbl.add_theme_color_override("font_color", C_TEXT_MUTED)
 		info.add_child(sub_lbl)
 		_task_time_labels[tid] = sub_lbl
 
 		var ext_btn := Button.new()
 		ext_btn.text = "Extend +1h"
-		_style_cozy_pill_button(ext_btn, C_HONEY, C_HONEY_HOVER, C_COCOA)
+		_style_cozy_pill_button(ext_btn, C_LAVENDER, C_LAVENDER_HOVER, C_TEXT_DARK)
 		ext_btn.pressed.connect(func(): task_extended.emit(tid))
 		row.add_child(ext_btn)
 
 		var solve_btn := Button.new()
 		solve_btn.text = "Solve ✓"
-		_style_cozy_pill_button(solve_btn, C_SAGE, Color(0.78, 0.89, 0.70), C_COCOA)
+		_style_cozy_pill_button(solve_btn, C_MINT, Color(0.71, 0.92, 0.79), Color(0.086, 0.165, 0.122))
 		solve_btn.pressed.connect(func(): task_solved.emit(tid))
 		row.add_child(solve_btn)
 
 		var del_btn := Button.new()
 		del_btn.text = "✕"
-		_style_cozy_pill_button(del_btn, C_SAND, Color(0.90, 0.82, 0.72), C_COCOA)
+		_style_cozy_pill_button(del_btn, C_PLUM_SOFT, Color(0.31, 0.25, 0.43), C_TEXT_LIGHT)
 		del_btn.pressed.connect(func(): task_deleted.emit(tid))
 		row.add_child(del_btn)
 
@@ -360,7 +361,7 @@ func _rebuild_category_cards() -> void:
 		for cid in TaskTapperData.COSTUME_ORDER:
 			var info: Dictionary = TaskTapperData.COSTUMES[cid]
 			var is_active: bool = (str(cid) == active_costume)
-			var card_btn := _make_square_item_card(info["label"], is_active, C_SAGE)
+			var card_btn := _make_square_item_card(info["label"], is_active, C_PLUM_SOFT)
 
 			var thumb := TextureRect.new()
 			thumb.texture = info["idle"]
@@ -381,11 +382,11 @@ func _rebuild_category_cards() -> void:
 
 	elif _active_category == "keyboard":
 		var kb: Dictionary = TaskTapperData.KEYBOARD_SKINS["default"]
-		var kb_btn := _make_square_item_card(kb["label"], true, C_SAND)
+		var kb_btn := _make_square_item_card(kb["label"], true, Color(0.208, 0.169, 0.290, 1.0))
 		var kb_icon := Label.new()
 		kb_icon.text = "⌨"
 		kb_icon.add_theme_font_size_override("font_size", 36)
-		kb_icon.add_theme_color_override("font_color", C_COCOA)
+		kb_icon.add_theme_color_override("font_color", C_TEXT_LIGHT)
 		kb_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		kb_icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		kb_icon.anchor_right = 1.0
@@ -394,12 +395,12 @@ func _rebuild_category_cards() -> void:
 		kb_btn.get_node("InnerBg").add_child(kb_icon)
 		category_grid.add_child(kb_btn)
 
-		var soon_btn := _make_square_item_card("Coming Soon", false, C_CREAM_CARD)
+		var soon_btn := _make_square_item_card("Coming Soon", false, C_PLUM_DEEP)
 		soon_btn.disabled = true
 		var soon_lbl := Label.new()
 		soon_lbl.text = "+"
 		soon_lbl.add_theme_font_size_override("font_size", 28)
-		soon_lbl.add_theme_color_override("font_color", C_COCOA_MUTED)
+		soon_lbl.add_theme_color_override("font_color", C_TEXT_MUTED)
 		soon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		soon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		soon_lbl.anchor_right = 1.0
@@ -412,7 +413,7 @@ func _rebuild_category_cards() -> void:
 		for did in TaskTapperData.COUNTER_DECO_ORDER:
 			var info: Dictionary = TaskTapperData.COUNTER_DECORATIONS[did]
 			var is_active: bool = (str(did) == active_deco)
-			var card_btn := _make_square_item_card(info["label"], is_active, C_LILAC)
+			var card_btn := _make_square_item_card(info["label"], is_active, Color(0.227, 0.180, 0.329, 1.0))
 
 			var center := CenterContainer.new()
 			center.anchor_right = 1.0
@@ -442,17 +443,17 @@ func _make_square_item_card(item_name: String, highlighted: bool, inner_tint: Co
 	btn.clip_contents = true
 
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color.WHITE
-	normal.border_color = C_GOLD_ACTIVE if highlighted else C_CARD_BORDER
+	normal.bg_color = C_PLUM_CARD
+	normal.border_color = C_KUROMI_PINK if highlighted else C_BORDER
 	normal.set_border_width_all(3 if highlighted else 1)
 	normal.set_corner_radius_all(14)
 	if highlighted:
-		normal.shadow_color = Color(0.973, 0.784, 0.275, 0.45)
-		normal.shadow_size = 5
+		normal.shadow_color = Color(1.0, 0.549, 0.776, 0.40)
+		normal.shadow_size = 6
 
 	var hover := normal.duplicate()
-	hover.bg_color = Color(1.0, 0.992, 0.969, 1.0)
-	hover.border_color = C_GOLD_ACTIVE if highlighted else C_CARAMEL
+	hover.bg_color = Color(0.220, 0.176, 0.306, 1.0)
+	hover.border_color = C_KUROMI_PINK if highlighted else C_LAVENDER
 
 	btn.add_theme_stylebox_override("normal", normal)
 	btn.add_theme_stylebox_override("hover", hover)
@@ -488,7 +489,7 @@ func _make_square_item_card(item_name: String, highlighted: bool, inner_tint: Co
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lbl.add_theme_font_size_override("font_size", 13)
-	lbl.add_theme_color_override("font_color", C_COCOA)
+	lbl.add_theme_color_override("font_color", C_TEXT_LIGHT)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(lbl)
 
@@ -518,8 +519,8 @@ func _submit_new_task() -> void:
 func _make_cream_card(highlighted: bool) -> PanelContainer:
 	var card := PanelContainer.new()
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color.WHITE
-	s.border_color = C_GOLD_ACTIVE if highlighted else C_CARD_BORDER
+	s.bg_color = C_PLUM_CARD
+	s.border_color = C_KUROMI_PINK if highlighted else C_BORDER
 	s.set_border_width_all(2 if highlighted else 1)
 	s.set_corner_radius_all(12)
 	s.set_content_margin_all(12)
@@ -552,13 +553,13 @@ func _style_sidebar_nav(btn: Button) -> void:
 	normal.bg_color = Color(0, 0, 0, 0)
 	normal.set_corner_radius_all(18)
 	var hover := StyleBoxFlat.new()
-	hover.bg_color = Color(1.0, 1.0, 1.0, 0.14)
+	hover.bg_color = Color(0.780, 0.651, 1.0, 0.16)
 	hover.set_corner_radius_all(18)
 	var active := StyleBoxFlat.new()
-	active.bg_color = C_HONEY
+	active.bg_color = C_LAVENDER
 	active.set_corner_radius_all(18)
-	active.shadow_color = Color(0, 0, 0, 0.14)
-	active.shadow_size = 3
+	active.shadow_color = Color(0, 0, 0, 0.25)
+	active.shadow_size = 4
 	active.shadow_offset = Vector2(0, 2)
 
 	btn.add_theme_stylebox_override("normal", normal)
@@ -566,10 +567,10 @@ func _style_sidebar_nav(btn: Button) -> void:
 	btn.add_theme_stylebox_override("pressed", active)
 	btn.add_theme_stylebox_override("hover_pressed", active)
 	btn.add_theme_stylebox_override("focus", normal)
-	btn.add_theme_color_override("font_color", Color(1.0, 0.96, 0.90))
+	btn.add_theme_color_override("font_color", C_TEXT_LIGHT)
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	btn.add_theme_color_override("font_pressed_color", C_COCOA)
-	btn.add_theme_color_override("font_hover_pressed_color", C_COCOA)
+	btn.add_theme_color_override("font_pressed_color", C_TEXT_DARK)
+	btn.add_theme_color_override("font_hover_pressed_color", C_TEXT_DARK)
 	btn.add_theme_font_size_override("font_size", 14)
 
 
@@ -578,52 +579,54 @@ func _style_category_tab(btn: Button) -> void:
 	normal.bg_color = Color(0, 0, 0, 0)
 	normal.set_corner_radius_all(14)
 	var hover := StyleBoxFlat.new()
-	hover.bg_color = Color(1.0, 0.98, 0.94, 0.55)
+	hover.bg_color = Color(0.780, 0.651, 1.0, 0.16)
 	hover.set_corner_radius_all(14)
 	var active := StyleBoxFlat.new()
-	active.bg_color = C_HONEY
+	active.bg_color = C_LAVENDER
 	active.set_corner_radius_all(14)
 	btn.add_theme_stylebox_override("normal", normal)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", active)
 	btn.add_theme_stylebox_override("hover_pressed", active)
 	btn.add_theme_stylebox_override("focus", normal)
-	btn.add_theme_color_override("font_color", C_COCOA_MUTED)
-	btn.add_theme_color_override("font_hover_color", C_COCOA)
-	btn.add_theme_color_override("font_pressed_color", C_COCOA)
-	btn.add_theme_color_override("font_hover_pressed_color", C_COCOA)
+	btn.add_theme_color_override("font_color", C_TEXT_MUTED)
+	btn.add_theme_color_override("font_hover_color", C_TEXT_LIGHT)
+	btn.add_theme_color_override("font_pressed_color", C_TEXT_DARK)
+	btn.add_theme_color_override("font_hover_pressed_color", C_TEXT_DARK)
 	btn.add_theme_font_size_override("font_size", 13)
 
 
 func _apply_cozy_theme() -> void:
 	var frame_s := StyleBoxFlat.new()
-	frame_s.bg_color = C_CARAMEL
+	frame_s.bg_color = C_VELVET_BG
 	frame_s.set_content_margin_all(14)
 	outer_frame.add_theme_stylebox_override("panel", frame_s)
 
 	var card_s := StyleBoxFlat.new()
-	card_s.bg_color = C_CREAM
+	card_s.bg_color = C_PLUM_MAIN
+	card_s.border_color = C_BORDER
+	card_s.set_border_width_all(1)
 	card_s.set_corner_radius_all(18)
 	card_s.set_content_margin_all(18)
 	main_card.add_theme_stylebox_override("panel", card_s)
 
-	brand_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.62))
-	brand_label.add_theme_color_override("font_outline_color", Color(0.353, 0.212, 0.133))
+	brand_label.add_theme_color_override("font_color", Color(0.918, 0.851, 1.0))
+	brand_label.add_theme_color_override("font_outline_color", Color(0.071, 0.051, 0.106))
 	brand_label.add_theme_constant_override("outline_size", 4)
 
-	setup_title.add_theme_color_override("font_color", C_COCOA)
-	setup_details.add_theme_color_override("font_color", C_COCOA_MUTED)
+	setup_title.add_theme_color_override("font_color", C_TEXT_LIGHT)
+	setup_details.add_theme_color_override("font_color", C_TEXT_MUTED)
 
 	var circle_s := StyleBoxFlat.new()
-	circle_s.bg_color = C_CIRCLE_BG
-	circle_s.border_color = Color(0.90, 0.83, 0.74)
+	circle_s.bg_color = C_PLUM_CARD
+	circle_s.border_color = Color(0.369, 0.290, 0.518)
 	circle_s.set_border_width_all(2)
 	circle_s.set_corner_radius_all(78)
 	circle_s.set_content_margin_all(8)
 	preview_circle.add_theme_stylebox_override("panel", circle_s)
 
 	var pill_bg := StyleBoxFlat.new()
-	pill_bg.bg_color = C_SAND
+	pill_bg.bg_color = C_PLUM_DEEP
 	pill_bg.set_corner_radius_all(16)
 	pill_bg.set_content_margin_all(4)
 	category_pill_bg.add_theme_stylebox_override("panel", pill_bg)
@@ -634,64 +637,66 @@ func _apply_cozy_theme() -> void:
 	for tab in [cat_costume_btn, cat_keyboard_btn, cat_counter_btn]:
 		_style_category_tab(tab)
 
-	_style_cozy_pill_button(test_tap_btn, C_SAND, C_HONEY, C_COCOA, 14)
-	_style_cozy_pill_button(add_task_btn, C_HONEY, C_HONEY_HOVER, C_COCOA, 12)
-	_style_cozy_pill_button(test_reminder_btn, C_SAND, Color(0.90, 0.82, 0.72), C_COCOA, 12)
+	_style_cozy_pill_button(test_tap_btn, C_PLUM_SOFT, C_LAVENDER, C_TEXT_LIGHT, 14)
+	_style_cozy_pill_button(add_task_btn, C_LAVENDER, C_LAVENDER_HOVER, C_TEXT_DARK, 12)
+	_style_cozy_pill_button(test_reminder_btn, C_PLUM_SOFT, Color(0.31, 0.25, 0.43), C_TEXT_LIGHT, 12)
 
 	var header_s := StyleBoxFlat.new()
-	header_s.bg_color = C_SAND
+	header_s.bg_color = C_PLUM_DEEP
+	header_s.border_color = C_BORDER
+	header_s.set_border_width_all(1)
 	header_s.set_corner_radius_all(14)
 	header_s.set_content_margin_all(12)
 	tasks_header_card.add_theme_stylebox_override("panel", header_s)
-	tasks_title.add_theme_color_override("font_color", C_COCOA)
-	tasks_rule.add_theme_color_override("font_color", C_COCOA_MUTED)
+	tasks_title.add_theme_color_override("font_color", C_TEXT_LIGHT)
+	tasks_rule.add_theme_color_override("font_color", C_TEXT_MUTED)
 
 	var input_s := StyleBoxFlat.new()
-	input_s.bg_color = Color.WHITE
-	input_s.border_color = C_CARD_BORDER
+	input_s.bg_color = C_PLUM_DEEP
+	input_s.border_color = Color(0.341, 0.271, 0.471)
 	input_s.set_border_width_all(2)
 	input_s.set_corner_radius_all(12)
 	input_s.content_margin_left = 10
 	input_s.content_margin_right = 10
 	task_input.add_theme_stylebox_override("normal", input_s)
 	task_input.add_theme_stylebox_override("focus", input_s)
-	task_input.add_theme_color_override("font_color", C_COCOA)
-	task_input.add_theme_color_override("font_placeholder_color", C_COCOA_MUTED)
-	task_input.add_theme_color_override("caret_color", C_COCOA)
+	task_input.add_theme_color_override("font_color", C_TEXT_LIGHT)
+	task_input.add_theme_color_override("font_placeholder_color", Color(0.584, 0.518, 0.690))
+	task_input.add_theme_color_override("caret_color", C_KUROMI_PINK)
 
 	for scard in [size_card, behavior_card, actions_card]:
 		var cs := StyleBoxFlat.new()
-		cs.bg_color = Color.WHITE
-		cs.border_color = C_CARD_BORDER
+		cs.bg_color = C_PLUM_CARD
+		cs.border_color = C_BORDER
 		cs.set_border_width_all(1)
 		cs.set_corner_radius_all(14)
 		cs.set_content_margin_all(14)
 		scard.add_theme_stylebox_override("panel", cs)
 
-	size_title.add_theme_color_override("font_color", C_COCOA)
-	behavior_title.add_theme_color_override("font_color", C_COCOA)
+	size_title.add_theme_color_override("font_color", C_TEXT_LIGHT)
+	behavior_title.add_theme_color_override("font_color", C_TEXT_LIGHT)
 
 	for sbtn in [size_small_btn, size_med_btn, size_large_btn]:
 		var sn := StyleBoxFlat.new()
-		sn.bg_color = C_SAND
+		sn.bg_color = C_PLUM_SOFT
 		sn.set_corner_radius_all(12)
 		var sa := sn.duplicate()
-		sa.bg_color = C_HONEY
+		sa.bg_color = C_LAVENDER
 		sbtn.add_theme_stylebox_override("normal", sn)
 		sbtn.add_theme_stylebox_override("hover", sa)
 		sbtn.add_theme_stylebox_override("pressed", sa)
 		sbtn.add_theme_stylebox_override("hover_pressed", sa)
-		sbtn.add_theme_color_override("font_color", C_COCOA)
-		sbtn.add_theme_color_override("font_hover_color", C_COCOA)
-		sbtn.add_theme_color_override("font_pressed_color", C_COCOA)
-		sbtn.add_theme_color_override("font_hover_pressed_color", C_COCOA)
+		sbtn.add_theme_color_override("font_color", C_TEXT_LIGHT)
+		sbtn.add_theme_color_override("font_hover_color", C_TEXT_DARK)
+		sbtn.add_theme_color_override("font_pressed_color", C_TEXT_DARK)
+		sbtn.add_theme_color_override("font_hover_pressed_color", C_TEXT_DARK)
 
 	for chk in [always_on_top_check, alt_hands_check, show_counter_check]:
-		chk.add_theme_color_override("font_color", C_COCOA)
-		chk.add_theme_color_override("font_hover_color", C_COCOA)
-		chk.add_theme_color_override("font_pressed_color", C_COCOA)
-		chk.add_theme_color_override("font_hover_pressed_color", C_COCOA)
-		chk.add_theme_color_override("font_focus_color", C_COCOA)
+		chk.add_theme_color_override("font_color", C_TEXT_LIGHT)
+		chk.add_theme_color_override("font_hover_color", Color.WHITE)
+		chk.add_theme_color_override("font_pressed_color", C_TEXT_LIGHT)
+		chk.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+		chk.add_theme_color_override("font_focus_color", C_TEXT_LIGHT)
 
-	_style_cozy_pill_button(reset_btn, C_SAND, Color(0.90, 0.82, 0.72), C_COCOA, 12)
-	_style_cozy_pill_button(quit_btn, Color(0.86, 0.45, 0.39), Color(0.92, 0.52, 0.45), Color.WHITE, 12)
+	_style_cozy_pill_button(reset_btn, C_PLUM_SOFT, Color(0.31, 0.25, 0.43), C_TEXT_LIGHT, 12)
+	_style_cozy_pill_button(quit_btn, C_ROSE_QUIT, Color(0.93, 0.50, 0.60), Color.WHITE, 12)

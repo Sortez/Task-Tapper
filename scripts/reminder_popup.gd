@@ -5,13 +5,13 @@ signal solve_task_clicked(task_id: String)
 signal open_tasks_clicked()
 signal idle_dismissed()
 
-const C_CARAMEL := Color(0.553, 0.365, 0.255, 1.0)
-const C_CREAM := Color(1.0, 0.973, 0.925, 1.0)
-const C_COCOA := Color(0.353, 0.231, 0.157, 1.0)
-const C_COCOA_MUTED := Color(0.49, 0.36, 0.28, 1.0)
-const C_HONEY := Color(1.0, 0.851, 0.569, 1.0)
-const C_SAGE := Color(0.847, 0.925, 0.784, 1.0)
-const C_SAND := Color(0.945, 0.890, 0.800, 1.0)
+const C_PLUM_MAIN := Color(0.145, 0.118, 0.200, 1.0)
+const C_PLUM_SOFT := Color(0.239, 0.192, 0.341, 1.0)
+const C_LAVENDER := Color(0.780, 0.651, 1.0, 1.0)
+const C_TEXT_LIGHT := Color(0.969, 0.941, 1.0, 1.0)
+const C_TEXT_MUTED := Color(0.812, 0.761, 0.902, 1.0)
+const C_TEXT_DARK := Color(0.102, 0.075, 0.149, 1.0)
+const C_MINT := Color(0.616, 0.878, 0.722, 1.0)
 
 @onready var bg: PanelContainer = $Bg
 @onready var portrait_circle: PanelContainer = $Bg/VBox/TopRow/PortraitCircle
@@ -69,7 +69,7 @@ func show_task_reminder(task_id: String, task_title: String, costume_id: String,
 
 	title = "Kuromi Task Check-In"
 	headline.text = "Time's up — still on this?"
-	headline.add_theme_color_override("font_color", Color(0.76, 0.34, 0.14))
+	headline.add_theme_color_override("font_color", Color(1.0, 0.737, 0.459))
 	body.text = "\"%s\"\nTap counting is paused until you Extend or Solve it." % task_title
 
 	extend_btn.visible = true
@@ -97,7 +97,7 @@ func show_current_task_info(
 
 	title = "Current Task"
 	headline.text = "Current Task"
-	headline.add_theme_color_override("font_color", C_COCOA)
+	headline.add_theme_color_override("font_color", C_TEXT_LIGHT)
 	var more_txt := (" (+%d more)" % extra_count) if extra_count > 0 else ""
 	body.text = "\"%s\"%s\nNext check-in in %s" % [
 		task_title,
@@ -123,7 +123,7 @@ func show_idle_prompt(costume_id: String, anchor_rect: Rect2i) -> void:
 
 	title = "Kuromi Check-In"
 	headline.text = "What's next?"
-	headline.add_theme_color_override("font_color", C_COCOA)
+	headline.add_theme_color_override("font_color", C_TEXT_LIGHT)
 	body.text = "No tasks are listed right now.\nYour taps are still counting — want to add a task?"
 
 	extend_btn.visible = false
@@ -180,23 +180,23 @@ func _style_pill(btn: Button, bg_col: Color, hover_col: Color, fg_col: Color) ->
 
 func _apply_style() -> void:
 	var s := StyleBoxFlat.new()
-	s.bg_color = C_CREAM
-	s.border_color = C_CARAMEL
+	s.bg_color = C_PLUM_MAIN
+	s.border_color = C_LAVENDER
 	s.set_border_width_all(3)
 	s.set_corner_radius_all(18)
 	s.set_content_margin_all(14)
 	bg.add_theme_stylebox_override("panel", s)
 
 	var ps := StyleBoxFlat.new()
-	ps.bg_color = C_SAGE
+	ps.bg_color = Color(0.227, 0.180, 0.329, 1.0)
 	ps.set_corner_radius_all(36)
 	ps.set_content_margin_all(4)
 	portrait_circle.add_theme_stylebox_override("panel", ps)
 
-	body.add_theme_color_override("font_color", C_COCOA_MUTED)
-	_style_pill(close_btn, Color(0.753, 0.494, 0.365), Color(0.84, 0.56, 0.42), Color.WHITE)
-	_style_pill(extend_btn, C_HONEY, Color(1.0, 0.89, 0.66), C_COCOA)
-	_style_pill(solve_btn, C_SAGE, Color(0.78, 0.89, 0.70), C_COCOA)
-	_style_pill(open_tasks_btn, C_SAND, Color(0.90, 0.82, 0.72), C_COCOA)
-	_style_pill(add_task_btn, C_HONEY, Color(1.0, 0.89, 0.66), C_COCOA)
-	_style_pill(later_btn, C_SAND, Color(0.90, 0.82, 0.72), C_COCOA)
+	body.add_theme_color_override("font_color", C_TEXT_MUTED)
+	_style_pill(close_btn, Color(0.275, 0.220, 0.376), Color(0.36, 0.29, 0.49), C_TEXT_LIGHT)
+	_style_pill(extend_btn, C_LAVENDER, Color(0.847, 0.757, 1.0), C_TEXT_DARK)
+	_style_pill(solve_btn, C_MINT, Color(0.71, 0.92, 0.79), Color(0.086, 0.165, 0.122))
+	_style_pill(open_tasks_btn, C_PLUM_SOFT, Color(0.31, 0.25, 0.43), C_TEXT_LIGHT)
+	_style_pill(add_task_btn, C_LAVENDER, Color(0.847, 0.757, 1.0), C_TEXT_DARK)
+	_style_pill(later_btn, C_PLUM_SOFT, Color(0.31, 0.25, 0.43), C_TEXT_LIGHT)
