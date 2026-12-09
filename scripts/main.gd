@@ -158,14 +158,35 @@ func _start_input_hook() -> void:
 
 
 func _resolve_hook_path() -> String:
-	var candidates := [
-		ProjectSettings.globalize_path("res://bin/input-hook.exe"),
-		OS.get_executable_path().get_base_dir().path_join("bin/input-hook.exe"),
-		OS.get_executable_path().get_base_dir().path_join("input-hook.exe"),
-	]
-	for path in candidates:
+	if OS.has_feature("editor"):
+		var dev_path := ProjectSettings.globalize_path("res://bin/input-hook.exe")
+		if FileAccess.file_exists(dev_path):
+			return dev_path
+
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	for path in [exe_dir.path_join("input-hook.exe"), exe_dir.path_join("bin/input-hook.exe")]:
 		if FileAccess.file_exists(path):
 			return path
+
+	# Exported single-file build: extract embedded bin/input-hook.exe to user://
+	if FileAccess.file_exists("res://bin/input-hook.exe"):
+		var embedded := FileAccess.get_file_as_bytes("res://bin/input-hook.exe")
+		if embedded.is_empty():
+			return ""
+		var user_path := ProjectSettings.globalize_path("user://input-hook.exe")
+		var needs_write := true
+		if FileAccess.file_exists(user_path):
+			var existing := FileAccess.get_file_as_bytes(user_path)
+			if existing == embedded:
+				needs_write = false
+		if needs_write:
+			var f := FileAccess.open(user_path, FileAccess.WRITE)
+			if f == null:
+				return ""
+			f.store_buffer(embedded)
+			f.close()
+		return user_path
+
 	return ""
 
 

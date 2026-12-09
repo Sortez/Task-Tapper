@@ -1,4 +1,4 @@
 .godot/
 /native_hook/target/
+/dist/
 *.pdb
-export_presets.cfg
