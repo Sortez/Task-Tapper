@@ -363,18 +363,20 @@ text = "Alternate Hands on Every Tap"
 layout_mode = 2
 text = "Show Chest Tap Counter"
 
+[node name="AutoGamingCheck" type="CheckBox" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox"]
+layout_mode = 2
+text = "Gaming Mode: Auto Click-Through on Fullscreen (Shift + Right-Click for Studio)"
+
+[node name="ManualGamingCheck" type="CheckBox" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox"]
+layout_mode = 2
+text = "Gaming Mode: Always Click-Through"
+
 [node name="ActionsCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage"]
 layout_mode = 2
 
 [node name="ActionsRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard"]
 layout_mode = 2
 theme_override_constants/separation = 10
-
-[node name="ResetBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard/ActionsRow"]
-custom_minimum_size = Vector2(0, 36)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Reset Tap Counter"
 
 [node name="QuitBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard/ActionsRow"]
 custom_minimum_size = Vector2(0, 36)

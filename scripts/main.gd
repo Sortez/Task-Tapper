@@ -11,6 +11,10 @@ const IDLE_PROMPT_SEC := 1800.0
 
 const KIND_KEYBOARD := 1
 const KIND_MOUSE := 2
+const KIND_FULLSCREEN := 3
+
+const VK_LSHIFT := 0xA0
+const VK_RSHIFT := 0xA1
 
 const MOUSE_LEFT := 1
 const MOUSE_RIGHT := 2
@@ -20,6 +24,7 @@ const TRAY_CMD_OPEN_STUDIO := 1
 const TRAY_CMD_OPEN_TASKS := 2
 const TRAY_CMD_TOGGLE_VISIBLE := 3
 const TRAY_CMD_EXIT := 4
+const TRAY_CMD_GAMING_MODE := 5
 
 const LEFT_KEYBOARD_VKS := {
 	0x1B: true, # Esc
@@ -63,6 +68,9 @@ var _show_counter: bool = true
 var _always_on_top: bool = true
 var _kuromi_visible: bool = true
 var _alternate_hands: bool = true
+var _auto_gaming_mode: bool = true
+var _manual_gaming_mode: bool = false
+var _fullscreen_detected: bool = false
 var _costume: String = "classic"
 var _keyboard_skin: String = "match_costume"
 var _counter_deco: String = "match_costume"
@@ -97,6 +105,7 @@ func _ready() -> void:
 
 	_configure_window()
 	_setup_tray_icon()
+	_apply_gaming_mode_state()
 	_start_input_hook()
 
 	if _tasks.is_empty():
@@ -155,6 +164,7 @@ func _setup_tray_menu() -> void:
 	tray_menu.add_item("Open Tasks", TRAY_CMD_OPEN_TASKS)
 	tray_menu.add_separator()
 	tray_menu.add_check_item("Show Kuromi", TRAY_CMD_TOGGLE_VISIBLE)
+	tray_menu.add_check_item("Gaming Mode (Click-Through)", TRAY_CMD_GAMING_MODE)
 	tray_menu.add_item("Exit", TRAY_CMD_EXIT)
 	tray_menu.id_pressed.connect(_on_tray_menu_id_pressed)
 	_sync_tray_menu()
@@ -167,6 +177,15 @@ func _sync_tray_menu() -> void:
 		"Taps: %s%s" % [TaskTapperData.format_count(_tap_count), suffix]
 	)
 	tray_menu.set_item_checked(tray_menu.get_item_index(TRAY_CMD_TOGGLE_VISIBLE), _kuromi_visible)
+	var gm_idx := tray_menu.get_item_index(TRAY_CMD_GAMING_MODE)
+	if gm_idx >= 0:
+		tray_menu.set_item_checked(gm_idx, _is_gaming_mode_active())
+		if _manual_gaming_mode:
+			tray_menu.set_item_text(gm_idx, "Gaming Mode (Click-Through)")
+		elif _auto_gaming_mode and _fullscreen_detected:
+			tray_menu.set_item_text(gm_idx, "Gaming Mode (Auto — Fullscreen)")
+		else:
+			tray_menu.set_item_text(gm_idx, "Gaming Mode (Click-Through)")
 
 
 func _connect_ui_signals() -> void:
@@ -190,11 +209,16 @@ func _connect_ui_signals() -> void:
 		_save_settings()
 		_refresh_hub_if_visible()
 	)
-	hub_window.reset_counter_requested.connect(func():
-		_tap_count = 0
-		_update_counter_ui()
+	hub_window.auto_gaming_mode_toggled.connect(func(enabled: bool):
+		_auto_gaming_mode = enabled
+		_apply_gaming_mode_state()
 		_save_settings()
-		_sync_tray_menu()
+		_refresh_hub_if_visible()
+	)
+	hub_window.manual_gaming_mode_toggled.connect(func(enabled: bool):
+		_manual_gaming_mode = enabled
+		_apply_gaming_mode_state()
+		_save_settings()
 		_refresh_hub_if_visible()
 	)
 	hub_window.quit_requested.connect(func(): get_tree().quit())
@@ -267,12 +291,23 @@ func _process(delta: float) -> void:
 		var kind := pkt[0]
 		var is_down := pkt[1] != 0
 		var code := pkt.decode_u32(2)
+
+		if kind == KIND_FULLSCREEN:
+			if _fullscreen_detected != is_down:
+				_fullscreen_detected = is_down
+				_apply_gaming_mode_state()
+				_refresh_hub_if_visible()
+			continue
+
 		var input_key := (int(kind) << 24) | int(code)
 
 		if is_down:
 			if not _pressed_inputs.has(input_key):
 				_pressed_inputs[input_key] = true
 				register_tap(kind, code)
+				if kind == KIND_MOUSE and code == MOUSE_RIGHT and _is_gaming_mode_active() and _kuromi_visible and _is_shift_held() and DisplayServer.get_name() != "headless":
+					if _overlay_rect().has_point(DisplayServer.mouse_get_position()):
+						_open_hub("tasks" if _counting_paused else "customization")
 		else:
 			_pressed_inputs.erase(input_key)
 			if _pressed_inputs.is_empty() and _release_timer <= 0.0:
@@ -311,7 +346,7 @@ func tick_task_timers(delta: float) -> void:
 		if _idle_prompt_timer <= 0.0:
 			_idle_prompt_timer = IDLE_PROMPT_SEC
 			_save_settings()
-			if DisplayServer.get_name() != "headless":
+			if DisplayServer.get_name() != "headless" and not _is_gaming_mode_active():
 				reminder_popup.show_idle_prompt(_costume, _overlay_rect())
 	else:
 		if not _counting_paused:
@@ -456,13 +491,13 @@ func _apply_current_pose_texture() -> void:
 
 func _apply_customization(costume_id: String, keyboard_skin_id: String, deco_id: String) -> void:
 	var changed := false
-	if TaskTapperData.COSTUMES.has(costume_id) and _costume != costume_id:
+	if TaskTapperData.COSTUMES.has(costume_id) and TaskTapperData.is_costume_unlocked(costume_id, _tap_count) and _costume != costume_id:
 		_costume = costume_id
 		_apply_current_pose_texture()
 		_apply_keyboard_texture()
 		_update_tray_icon()
 		changed = true
-	if TaskTapperData.KEYBOARD_SKINS.has(keyboard_skin_id) and _keyboard_skin != keyboard_skin_id:
+	if TaskTapperData.KEYBOARD_SKINS.has(keyboard_skin_id) and TaskTapperData.is_keyboard_unlocked(keyboard_skin_id, _tap_count) and _keyboard_skin != keyboard_skin_id:
 		_keyboard_skin = keyboard_skin_id
 		_apply_keyboard_texture()
 		changed = true
@@ -487,7 +522,31 @@ func _play_tap_bounce() -> void:
 	_bounce_tween.tween_property(mascot_rig, "scale", Vector2.ONE, 0.04)
 
 
+func _is_gaming_mode_active() -> bool:
+	return _manual_gaming_mode or (_auto_gaming_mode and _fullscreen_detected)
+
+
+func _is_shift_held() -> bool:
+	var lshift_key := (int(KIND_KEYBOARD) << 24) | VK_LSHIFT
+	var rshift_key := (int(KIND_KEYBOARD) << 24) | VK_RSHIFT
+	return _pressed_inputs.has(lshift_key) or _pressed_inputs.has(rshift_key)
+
+
+func _apply_gaming_mode_state() -> void:
+	var active := _is_gaming_mode_active()
+	if DisplayServer.get_name() != "headless":
+		get_window().mouse_passthrough = active
+		tray_icon.tooltip = "Task-Tapper (Gaming Mode — Click-Through)" if active else "Task-Tapper (Kuromi)"
+	_sync_tray_menu()
+
+
 func _gui_input(event: InputEvent) -> void:
+	if _is_gaming_mode_active():
+		if event is InputEventMouseButton:
+			var mb_gm := event as InputEventMouseButton
+			if mb_gm.pressed and mb_gm.button_index == MOUSE_BUTTON_RIGHT and mb_gm.shift_pressed:
+				_open_hub("tasks" if _counting_paused else "customization")
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -564,6 +623,9 @@ func _build_state_snapshot() -> Dictionary:
 		"show_counter": _show_counter,
 		"always_on_top": _always_on_top,
 		"alternate_hands": _alternate_hands,
+		"auto_gaming_mode": _auto_gaming_mode,
+		"manual_gaming_mode": _manual_gaming_mode,
+		"fullscreen_detected": _fullscreen_detected,
 		"costume": _costume,
 		"keyboard_skin": _keyboard_skin,
 		"counter_deco": _counter_deco,
@@ -595,6 +657,11 @@ func _on_tray_menu_id_pressed(id: int) -> void:
 			_open_hub("tasks")
 		TRAY_CMD_TOGGLE_VISIBLE:
 			_toggle_kuromi_visible()
+		TRAY_CMD_GAMING_MODE:
+			_manual_gaming_mode = not _manual_gaming_mode
+			_apply_gaming_mode_state()
+			_save_settings()
+			_refresh_hub_if_visible()
 		TRAY_CMD_EXIT:
 			get_tree().quit()
 
@@ -640,12 +707,20 @@ func _load_settings() -> void:
 		_show_counter = bool(cfg.get_value("ui", "show_counter", true))
 		_always_on_top = bool(cfg.get_value("ui", "always_on_top", true))
 		_alternate_hands = bool(cfg.get_value("ui", "alternate_hands", true))
+		_auto_gaming_mode = bool(cfg.get_value("ui", "auto_gaming_mode", true))
+		_manual_gaming_mode = bool(cfg.get_value("ui", "manual_gaming_mode", false))
 
 		var saved_costume := str(cfg.get_value("ui", "costume", "classic"))
-		_costume = saved_costume if TaskTapperData.COSTUMES.has(saved_costume) else "classic"
+		if TaskTapperData.COSTUMES.has(saved_costume) and TaskTapperData.is_costume_unlocked(saved_costume, _tap_count):
+			_costume = saved_costume
+		else:
+			_costume = "classic"
 
 		var saved_kb := str(cfg.get_value("ui", "keyboard_skin", "match_costume"))
-		_keyboard_skin = saved_kb if TaskTapperData.KEYBOARD_SKINS.has(saved_kb) else "match_costume"
+		if TaskTapperData.KEYBOARD_SKINS.has(saved_kb) and TaskTapperData.is_keyboard_unlocked(saved_kb, _tap_count):
+			_keyboard_skin = saved_kb
+		else:
+			_keyboard_skin = "match_costume"
 
 		var saved_deco := str(cfg.get_value("ui", "counter_deco", "match_costume"))
 		_counter_deco = saved_deco if TaskTapperData.COUNTER_DECORATIONS.has(saved_deco) else "match_costume"
@@ -683,6 +758,8 @@ func _save_settings() -> void:
 	cfg.set_value("ui", "show_counter", _show_counter)
 	cfg.set_value("ui", "always_on_top", _always_on_top)
 	cfg.set_value("ui", "alternate_hands", _alternate_hands)
+	cfg.set_value("ui", "auto_gaming_mode", _auto_gaming_mode)
+	cfg.set_value("ui", "manual_gaming_mode", _manual_gaming_mode)
 	cfg.set_value("ui", "costume", _costume)
 	cfg.set_value("ui", "keyboard_skin", _keyboard_skin)
 	cfg.set_value("ui", "counter_deco", _counter_deco)

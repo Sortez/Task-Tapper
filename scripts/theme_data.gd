@@ -12,6 +12,7 @@ const COSTUMES := {
 		"left": preload("res://assets/kuromi_left_hit.png"),
 		"default_deco": "kuromi_pink",
 		"default_keyboard": "default",
+		"unlock_taps": 0,
 	},
 	"dino": {
 		"label": "Green Dinosaur",
@@ -21,6 +22,7 @@ const COSTUMES := {
 		"left": preload("res://assets/kuromi_dino_left_hit.png"),
 		"default_deco": "dino_lime",
 		"default_keyboard": "dino",
+		"unlock_taps": 10000,
 	},
 	"spiderman": {
 		"label": "Spider-Man",
@@ -30,6 +32,7 @@ const COSTUMES := {
 		"left": preload("res://assets/kuromi_spidey_left_hit.png"),
 		"default_deco": "spidey_red",
 		"default_keyboard": "spiderman",
+		"unlock_taps": 20000,
 	},
 }
 
@@ -40,21 +43,25 @@ const KEYBOARD_SKINS := {
 		"label": "Match Costume",
 		"subtitle": "Adapts to your active outfit",
 		"texture": preload("res://assets/keyboard_classic.png"),
+		"unlock_taps": 0,
 	},
 	"default": {
 		"label": "Classic Black & Pink",
 		"subtitle": "Compact mechanical keys with pink & lavender accents",
 		"texture": preload("res://assets/keyboard_classic.png"),
+		"unlock_taps": 0,
 	},
 	"dino": {
 		"label": "Dino Forest & Lime",
 		"subtitle": "Forest green frame with pastel lime & sage keys",
 		"texture": preload("res://assets/keyboard_dino.png"),
+		"unlock_taps": 10000,
 	},
 	"spiderman": {
 		"label": "Spidey Red & Blue",
 		"subtitle": "Hero navy deck with crimson red & cobalt blue keys",
 		"texture": preload("res://assets/keyboard_spidey.png"),
+		"unlock_taps": 20000,
 	},
 }
 
@@ -133,6 +140,35 @@ const COUNTER_DECORATIONS := {
 		"outline": Color(1.0, 0.961, 0.976, 0.0),
 	},
 }
+
+
+static func get_costume_unlock_taps(costume_id: String) -> int:
+	var c: Dictionary = COSTUMES.get(costume_id, COSTUMES["classic"])
+	return int(c.get("unlock_taps", 0))
+
+
+static func is_costume_unlocked(costume_id: String, tap_count: int) -> bool:
+	return tap_count >= get_costume_unlock_taps(costume_id)
+
+
+static func get_keyboard_unlock_taps(kb_id: String) -> int:
+	var kb: Dictionary = KEYBOARD_SKINS.get(kb_id, KEYBOARD_SKINS["default"])
+	return int(kb.get("unlock_taps", 0))
+
+
+static func is_keyboard_unlocked(kb_id: String, tap_count: int) -> bool:
+	return tap_count >= get_keyboard_unlock_taps(kb_id)
+
+
+static func count_unlocked_skins(tap_count: int) -> int:
+	var n := 0
+	for cid in COSTUME_ORDER:
+		if is_costume_unlocked(str(cid), tap_count):
+			n += 1
+	for kid in KEYBOARD_SKIN_ORDER:
+		if is_keyboard_unlocked(str(kid), tap_count):
+			n += 1
+	return n
 
 
 static func resolve_keyboard_skin(costume_id: String, keyboard_skin_id: String) -> Dictionary:

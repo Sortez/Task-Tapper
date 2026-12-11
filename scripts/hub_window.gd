@@ -5,7 +5,8 @@ signal size_selected(px: int)
 signal always_on_top_toggled(enabled: bool)
 signal alternate_hands_toggled(enabled: bool)
 signal show_counter_toggled(enabled: bool)
-signal reset_counter_requested()
+signal auto_gaming_mode_toggled(enabled: bool)
+signal manual_gaming_mode_toggled(enabled: bool)
 signal quit_requested()
 signal task_added(title: String)
 signal task_extended(task_id: String)
@@ -74,8 +75,9 @@ const C_ROSE_QUIT := Color(0.878, 0.424, 0.533, 1.0)
 @onready var always_on_top_check: CheckBox = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox/AlwaysOnTopCheck
 @onready var alt_hands_check: CheckBox = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox/AltHandsCheck
 @onready var show_counter_check: CheckBox = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox/ShowCounterCheck
+@onready var auto_gaming_check: CheckBox = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox/AutoGamingCheck
+@onready var manual_gaming_check: CheckBox = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox/ManualGamingCheck
 @onready var actions_card: PanelContainer = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard
-@onready var reset_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard/ActionsRow/ResetBtn
 @onready var quit_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard/ActionsRow/QuitBtn
 
 var _active_page: String = "customization"
@@ -130,7 +132,14 @@ func _ready() -> void:
 		if not _syncing_ui:
 			show_counter_toggled.emit(v)
 	)
-	reset_btn.pressed.connect(func(): reset_counter_requested.emit())
+	auto_gaming_check.toggled.connect(func(v: bool):
+		if not _syncing_ui:
+			auto_gaming_mode_toggled.emit(v)
+	)
+	manual_gaming_check.toggled.connect(func(v: bool):
+		if not _syncing_ui:
+			manual_gaming_mode_toggled.emit(v)
+	)
 	quit_btn.pressed.connect(func(): quit_requested.emit())
 
 	apply_custom_btn.pressed.connect(func():
@@ -200,6 +209,8 @@ func update_state(snap: Dictionary) -> void:
 	always_on_top_check.button_pressed = snap.get("always_on_top", true)
 	alt_hands_check.button_pressed = snap.get("alternate_hands", true)
 	show_counter_check.button_pressed = snap.get("show_counter", true)
+	auto_gaming_check.button_pressed = snap.get("auto_gaming_mode", true)
+	manual_gaming_check.button_pressed = snap.get("manual_gaming_mode", false)
 
 	_refresh_preview_keyboard()
 	_refresh_preview_sprite("idle")
@@ -228,6 +239,7 @@ func update_live_counters(tap_count: int, paused: bool, solved: int) -> void:
 	_state_snapshot["counting_paused"] = paused
 	_state_snapshot["solved_tasks"] = solved
 	_update_summary_labels(tap_count, paused, solved)
+	_sync_category_cards(false)
 
 
 func _update_summary_labels(tap_count: int, paused: bool, solved: int) -> void:
@@ -275,7 +287,8 @@ func _update_apply_controls() -> void:
 
 
 func _select_draft_costume(cid: String) -> void:
-	if not TaskTapperData.COSTUMES.has(cid) or _draft_costume == cid:
+	var tap_count: int = int(_state_snapshot.get("tap_count", 0))
+	if not TaskTapperData.COSTUMES.has(cid) or not TaskTapperData.is_costume_unlocked(cid, tap_count) or _draft_costume == cid:
 		return
 	_draft_costume = cid
 	_refresh_preview_keyboard()
@@ -290,7 +303,8 @@ func _select_draft_costume(cid: String) -> void:
 
 
 func _select_draft_keyboard_skin(kid: String) -> void:
-	if not TaskTapperData.KEYBOARD_SKINS.has(kid) or _draft_keyboard_skin == kid:
+	var tap_count: int = int(_state_snapshot.get("tap_count", 0))
+	if not TaskTapperData.KEYBOARD_SKINS.has(kid) or not TaskTapperData.is_keyboard_unlocked(kid, tap_count) or _draft_keyboard_skin == kid:
 		return
 	_draft_keyboard_skin = kid
 	_refresh_preview_keyboard()
@@ -447,7 +461,8 @@ func _compute_task_signature(tasks: Array, pending_id: String) -> String:
 
 
 func _sync_category_cards(force: bool) -> void:
-	var key := "%s|%s|%s|%s" % [_active_category, _draft_costume, _draft_keyboard_skin, _draft_counter_deco]
+	var unlocked_count: int = TaskTapperData.count_unlocked_skins(int(_state_snapshot.get("tap_count", 0)))
+	var key := "%s|%s|%s|%s|%d" % [_active_category, _draft_costume, _draft_keyboard_skin, _draft_counter_deco, unlocked_count]
 	if not force and key == _last_card_key:
 		return
 	_last_card_key = key
@@ -464,13 +479,18 @@ func _rebuild_category_cards() -> void:
 
 	var active_costume: String = _draft_costume
 	var active_deco: String = _draft_counter_deco
+	var tap_count: int = int(_state_snapshot.get("tap_count", 0))
 	category_grid.columns = 3
 
 	if _active_category == "costume":
 		for cid in TaskTapperData.COSTUME_ORDER:
 			var info: Dictionary = TaskTapperData.COSTUMES[cid]
-			var is_active: bool = (str(cid) == active_costume)
-			var card_btn := _make_square_item_card(info["label"], is_active, C_PLUM_SOFT)
+			var req_taps: int = TaskTapperData.get_costume_unlock_taps(str(cid))
+			var unlocked: bool = tap_count >= req_taps
+			var is_active: bool = unlocked and (str(cid) == active_costume)
+			var card_title: String = info["label"] if unlocked else "???"
+			var card_tint: Color = C_PLUM_SOFT if unlocked else C_PLUM_DEEP
+			var card_btn := _make_square_item_card(card_title, is_active, card_tint)
 
 			var thumb := TextureRect.new()
 			thumb.texture = info["idle"]
@@ -484,9 +504,20 @@ func _rebuild_category_cards() -> void:
 			thumb.offset_right = -6
 			thumb.offset_bottom = -6
 			thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if not unlocked:
+				thumb.modulate = Color(0.02, 0.015, 0.04, 1.0)
 			card_btn.get_node("InnerBg").add_child(thumb)
 
-			card_btn.pressed.connect(func(): _select_draft_costume(str(cid)))
+			if unlocked:
+				card_btn.pressed.connect(func(): _select_draft_costume(str(cid)))
+			else:
+				card_btn.disabled = true
+				card_btn.tooltip_text = "Unlock at %s taps (%s / %s)" % [
+					TaskTapperData.format_count(req_taps),
+					TaskTapperData.format_count(tap_count),
+					TaskTapperData.format_count(req_taps),
+				]
+				card_btn.get_node("InnerBg").add_child(_make_lock_badge(req_taps))
 			category_grid.add_child(card_btn)
 
 	elif _active_category == "keyboard":
@@ -500,8 +531,12 @@ func _rebuild_category_cards() -> void:
 			if str(kid) == "match_costume":
 				continue
 			var kb: Dictionary = TaskTapperData.KEYBOARD_SKINS[kid]
-			var is_active: bool = (str(kid) == active_kb)
-			var kb_btn := _make_square_item_card(kb["label"], is_active, Color(0.208, 0.169, 0.290, 1.0))
+			var req_taps: int = TaskTapperData.get_keyboard_unlock_taps(str(kid))
+			var unlocked: bool = tap_count >= req_taps
+			var is_active: bool = unlocked and (str(kid) == active_kb)
+			var card_title: String = kb["label"] if unlocked else "???"
+			var card_tint: Color = Color(0.208, 0.169, 0.290, 1.0) if unlocked else C_PLUM_DEEP
+			var kb_btn := _make_square_item_card(card_title, is_active, card_tint)
 
 			var kb_atlas := AtlasTexture.new()
 			kb_atlas.atlas = kb["texture"]
@@ -518,9 +553,20 @@ func _rebuild_category_cards() -> void:
 			kb_thumb.offset_right = -10
 			kb_thumb.offset_bottom = -10
 			kb_thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if not unlocked:
+				kb_thumb.modulate = Color(0.02, 0.015, 0.04, 1.0)
 			kb_btn.get_node("InnerBg").add_child(kb_thumb)
 
-			kb_btn.pressed.connect(func(): _select_draft_keyboard_skin(str(kid)))
+			if unlocked:
+				kb_btn.pressed.connect(func(): _select_draft_keyboard_skin(str(kid)))
+			else:
+				kb_btn.disabled = true
+				kb_btn.tooltip_text = "Unlock at %s taps (%s / %s)" % [
+					TaskTapperData.format_count(req_taps),
+					TaskTapperData.format_count(tap_count),
+					TaskTapperData.format_count(req_taps),
+				]
+				kb_btn.get_node("InnerBg").add_child(_make_lock_badge(req_taps))
 			category_grid.add_child(kb_btn)
 
 	elif _active_category == "counter":
@@ -555,6 +601,36 @@ func _rebuild_category_cards() -> void:
 
 			card_btn.pressed.connect(func(): _select_draft_counter_deco(str(did)))
 			category_grid.add_child(card_btn)
+
+
+func _make_lock_badge(required_taps: int) -> CenterContainer:
+	var holder := CenterContainer.new()
+	holder.anchor_right = 1.0
+	holder.anchor_bottom = 1.0
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ps := StyleBoxFlat.new()
+	ps.bg_color = Color(0.082, 0.063, 0.122, 0.88)
+	ps.border_color = C_BORDER
+	ps.set_border_width_all(1)
+	ps.set_corner_radius_all(10)
+	ps.content_margin_left = 8
+	ps.content_margin_right = 8
+	ps.content_margin_top = 3
+	ps.content_margin_bottom = 3
+	pill.add_theme_stylebox_override("panel", ps)
+
+	var lbl := Label.new()
+	lbl.text = "🔒 %s taps" % TaskTapperData.format_count(required_taps)
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", C_LAVENDER)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(lbl)
+
+	holder.add_child(pill)
+	return holder
 
 
 func _make_section_divider(title: String) -> HBoxContainer:
@@ -1043,12 +1119,11 @@ func _apply_cozy_theme() -> void:
 		sbtn.add_theme_color_override("font_pressed_color", C_TEXT_DARK)
 		sbtn.add_theme_color_override("font_hover_pressed_color", C_TEXT_DARK)
 
-	for chk in [always_on_top_check, alt_hands_check, show_counter_check]:
+	for chk in [always_on_top_check, alt_hands_check, show_counter_check, auto_gaming_check, manual_gaming_check]:
 		chk.add_theme_color_override("font_color", C_TEXT_LIGHT)
 		chk.add_theme_color_override("font_hover_color", Color.WHITE)
 		chk.add_theme_color_override("font_pressed_color", C_TEXT_LIGHT)
 		chk.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
 		chk.add_theme_color_override("font_focus_color", C_TEXT_LIGHT)
 
-	_style_cozy_pill_button(reset_btn, C_PLUM_SOFT, Color(0.31, 0.25, 0.43), C_TEXT_LIGHT, 12)
 	_style_cozy_pill_button(quit_btn, C_ROSE_QUIT, Color(0.93, 0.50, 0.60), Color.WHITE, 12)

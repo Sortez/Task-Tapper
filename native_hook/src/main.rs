@@ -3,21 +3,27 @@
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::OnceLock;
 use std::thread;
+use std::time::Duration;
 
-use windows::Win32::Foundation::{CloseHandle, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
 use windows::Win32::System::Threading::{
     GetCurrentThreadId, OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
-    TranslateMessage, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, LLKHF_UP, MSG, WH_KEYBOARD_LL,
-    WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-    WM_MBUTTONUP, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
-    WM_XBUTTONDOWN, WM_XBUTTONUP,
+    CallNextHookEx, DispatchMessageW, GetClassNameW, GetDesktopWindow, GetForegroundWindow,
+    GetMessageW, GetShellWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, PostThreadMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx,
+    KBDLLHOOKSTRUCT, LLKHF_UP, MSG, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT, WM_RBUTTONDOWN,
+    WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
 const KIND_KEYBOARD: u8 = 1;
 const KIND_MOUSE: u8 = 2;
+const KIND_FULLSCREEN: u8 = 3;
 
 const MOUSE_LEFT: u32 = 1;
 const MOUSE_RIGHT: u32 = 2;
@@ -94,6 +100,75 @@ fn spawn_parent_watcher(parent_pid: u32, main_thread_id: u32) {
     });
 }
 
+unsafe fn is_foreground_fullscreen(parent_pid: Option<u32>) -> bool {
+    let hwnd: HWND = GetForegroundWindow();
+    if hwnd.0.is_null() {
+        return false;
+    }
+    if hwnd == GetDesktopWindow() || hwnd == GetShellWindow() {
+        return false;
+    }
+    if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+        return false;
+    }
+
+    // Ignore our own Task-Tapper windows (overlay, studio hub, reminder popup)
+    if let Some(ppid) = parent_pid {
+        let mut fg_pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut fg_pid));
+        if fg_pid == ppid {
+            return false;
+        }
+    }
+
+    // Ignore Windows Desktop / Explorer shell hosts
+    let mut class_buf = [0u16; 64];
+    let len = GetClassNameW(hwnd, &mut class_buf);
+    if len > 0 {
+        let cls = String::from_utf16_lossy(&class_buf[..len as usize]);
+        if cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" {
+            return false;
+        }
+    }
+
+    let mut win_rect = RECT::default();
+    if GetWindowRect(hwnd, &mut win_rect).is_err() {
+        return false;
+    }
+
+    let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    if mon.0.is_null() {
+        return false;
+    }
+    let mut mon_info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    if !GetMonitorInfoW(mon, &mut mon_info).as_bool() {
+        return false;
+    }
+
+    let mr = mon_info.rcMonitor;
+    win_rect.left <= mr.left
+        && win_rect.top <= mr.top
+        && win_rect.right >= mr.right
+        && win_rect.bottom >= mr.bottom
+}
+
+fn spawn_fullscreen_watcher(parent_pid: Option<u32>) {
+    thread::spawn(move || {
+        let mut last_state: Option<bool> = None;
+        loop {
+            let is_fs = unsafe { is_foreground_fullscreen(parent_pid) };
+            if last_state != Some(is_fs) {
+                last_state = Some(is_fs);
+                send_event(KIND_FULLSCREEN, is_fs, 0);
+            }
+            thread::sleep(Duration::from_millis(300));
+        }
+    });
+}
+
 fn main() -> windows::core::Result<()> {
     let mut args = std::env::args().skip(1);
     let port: u16 = args
@@ -112,6 +187,7 @@ fn main() -> windows::core::Result<()> {
             let main_tid = GetCurrentThreadId();
             spawn_parent_watcher(pid, main_tid);
         }
+        spawn_fullscreen_watcher(parent_pid);
 
         let kb_hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), None, 0)?;
         let ms_hook = SetWindowsHookExW(WH_MOUSE_LL, Some(ll_mouse_proc), None, 0)?;
@@ -140,5 +216,8 @@ mod tests {
 
         let pkt_up = encode_packet(KIND_MOUSE, false, MOUSE_RIGHT);
         assert_eq!(pkt_up, [2, 0, 2, 0, 0, 0]);
+
+        let pkt_fs = encode_packet(KIND_FULLSCREEN, true, 0);
+        assert_eq!(pkt_fs, [3, 1, 0, 0, 0, 0]);
     }
 }
