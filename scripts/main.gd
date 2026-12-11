@@ -25,6 +25,7 @@ const TRAY_CMD_OPEN_TASKS := 2
 const TRAY_CMD_TOGGLE_VISIBLE := 3
 const TRAY_CMD_EXIT := 4
 const TRAY_CMD_GAMING_MODE := 5
+const TRAY_CMD_UPDATE := 6
 
 const LEFT_KEYBOARD_VKS := {
 	0x1B: true, # Esc
@@ -53,6 +54,7 @@ enum Pose { IDLE, RIGHT_HAND, LEFT_HAND }
 @onready var tray_icon: StatusIndicator = $TrayIcon
 @onready var hub_window: Window = $HubWindow
 @onready var reminder_popup: Window = $ReminderPopup
+@onready var updater: TaskTapperUpdater = $Updater
 
 var _udp := PacketPeerUDP.new()
 var _hook_pid: int = -1
@@ -165,6 +167,7 @@ func _setup_tray_menu() -> void:
 	tray_menu.add_separator()
 	tray_menu.add_check_item("Show Kuromi", TRAY_CMD_TOGGLE_VISIBLE)
 	tray_menu.add_check_item("Gaming Mode (Click-Through)", TRAY_CMD_GAMING_MODE)
+	tray_menu.add_item("Check for Updates", TRAY_CMD_UPDATE)
 	tray_menu.add_item("Exit", TRAY_CMD_EXIT)
 	tray_menu.id_pressed.connect(_on_tray_menu_id_pressed)
 	_sync_tray_menu()
@@ -186,6 +189,15 @@ func _sync_tray_menu() -> void:
 			tray_menu.set_item_text(gm_idx, "Gaming Mode (Auto — Fullscreen)")
 		else:
 			tray_menu.set_item_text(gm_idx, "Gaming Mode (Click-Through)")
+	var upd_idx := tray_menu.get_item_index(TRAY_CMD_UPDATE)
+	if upd_idx >= 0 and updater != null:
+		var u_state := updater.get_state()
+		if str(u_state.get("status", "")) == "update_available":
+			tray_menu.set_item_text(upd_idx, "⬆ Update Available (v%s)" % str(u_state.get("latest_version", "")))
+		elif str(u_state.get("status", "")) == "downloading":
+			tray_menu.set_item_text(upd_idx, "Downloading Update...")
+		else:
+			tray_menu.set_item_text(upd_idx, "Check for Updates (v%s)" % TaskTapperData.APP_VERSION)
 
 
 func _connect_ui_signals() -> void:
@@ -220,6 +232,13 @@ func _connect_ui_signals() -> void:
 		_apply_gaming_mode_state()
 		_save_settings()
 		_refresh_hub_if_visible()
+	)
+	hub_window.check_updates_requested.connect(func(): updater.check_for_updates(false))
+	hub_window.install_update_requested.connect(func(): updater.start_update())
+	updater.status_changed.connect(func(u_state: Dictionary):
+		_sync_tray_menu()
+		if hub_window.visible:
+			hub_window.update_updater_state(u_state)
 	)
 	hub_window.quit_requested.connect(func(): get_tree().quit())
 
@@ -632,6 +651,7 @@ func _build_state_snapshot() -> Dictionary:
 		"window_size": _window_size,
 		"tasks": _tasks.duplicate(true),
 		"idle_prompt_sec": _idle_prompt_timer,
+		"updater": updater.get_state() if updater != null else {},
 	}
 
 
@@ -662,6 +682,13 @@ func _on_tray_menu_id_pressed(id: int) -> void:
 			_apply_gaming_mode_state()
 			_save_settings()
 			_refresh_hub_if_visible()
+		TRAY_CMD_UPDATE:
+			if updater != null and str(updater.get_state().get("status", "")) == "update_available":
+				_open_hub("settings")
+			else:
+				_open_hub("settings")
+				if updater != null:
+					updater.check_for_updates(false)
 		TRAY_CMD_EXIT:
 			get_tree().quit()
 

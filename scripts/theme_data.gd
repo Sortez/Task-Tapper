@@ -1,6 +1,9 @@
 class_name TaskTapperData
 extends RefCounted
 
+const APP_VERSION := "1.0.0"
+const GITHUB_REPO := "Sortez/Task-Tapper"
+
 const COSTUME_ORDER := ["classic", "dino", "spiderman"]
 
 const COSTUMES := {
@@ -220,6 +223,22 @@ static func apply_counter_badge_style(
 	label.add_theme_color_override("font_color", palette["text"])
 	label.add_theme_color_override("font_outline_color", palette["outline"])
 	label.add_theme_constant_override("outline_size", 2 if palette["outline"].a > 0.01 else 0)
+
+
+static func is_newer_version(remote_tag: String, local_version: String) -> bool:
+	var r_clean := remote_tag.strip_edges().trim_prefix("v").trim_prefix("V")
+	var l_clean := local_version.strip_edges().trim_prefix("v").trim_prefix("V")
+	var r_parts := r_clean.split(".")
+	var l_parts := l_clean.split(".")
+	var max_len := maxi(r_parts.size(), l_parts.size())
+	for i in range(max_len):
+		var rv := int(r_parts[i]) if i < r_parts.size() else 0
+		var lv := int(l_parts[i]) if i < l_parts.size() else 0
+		if rv > lv:
+			return true
+		if rv < lv:
+			return false
+	return false
 
 
 static func format_count(n: int) -> String:

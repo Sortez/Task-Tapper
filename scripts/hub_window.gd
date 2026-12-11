@@ -7,6 +7,8 @@ signal alternate_hands_toggled(enabled: bool)
 signal show_counter_toggled(enabled: bool)
 signal auto_gaming_mode_toggled(enabled: bool)
 signal manual_gaming_mode_toggled(enabled: bool)
+signal check_updates_requested()
+signal install_update_requested()
 signal quit_requested()
 signal task_added(title: String)
 signal task_extended(task_id: String)
@@ -77,6 +79,11 @@ const C_ROSE_QUIT := Color(0.878, 0.424, 0.533, 1.0)
 @onready var show_counter_check: CheckBox = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox/ShowCounterCheck
 @onready var auto_gaming_check: CheckBox = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox/AutoGamingCheck
 @onready var manual_gaming_check: CheckBox = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/BehaviorCard/BehaviorVBox/ManualGamingCheck
+@onready var update_card: PanelContainer = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard
+@onready var update_title: Label = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard/UpdateVBox/UpdateTitle
+@onready var update_status_label: Label = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard/UpdateVBox/UpdateStatusLabel
+@onready var check_update_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard/UpdateVBox/UpdateRow/CheckUpdateBtn
+@onready var install_update_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard/UpdateVBox/UpdateRow/InstallUpdateBtn
 @onready var actions_card: PanelContainer = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard
 @onready var quit_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/SettingsPage/ActionsCard/ActionsRow/QuitBtn
 
@@ -140,6 +147,8 @@ func _ready() -> void:
 		if not _syncing_ui:
 			manual_gaming_mode_toggled.emit(v)
 	)
+	check_update_btn.pressed.connect(func(): check_updates_requested.emit())
+	install_update_btn.pressed.connect(func(): install_update_requested.emit())
 	quit_btn.pressed.connect(func(): quit_requested.emit())
 
 	apply_custom_btn.pressed.connect(func():
@@ -216,7 +225,61 @@ func update_state(snap: Dictionary) -> void:
 	_refresh_preview_sprite("idle")
 	_sync_category_cards(false)
 	update_tasks_view(snap)
+	if snap.has("updater") and snap["updater"] is Dictionary:
+		update_updater_state(snap["updater"])
 	_syncing_ui = false
+
+
+func update_updater_state(u_state: Dictionary) -> void:
+	if u_state.is_empty():
+		return
+	var st: String = str(u_state.get("status", "idle"))
+	var msg: String = str(u_state.get("message", "Current version: v%s" % TaskTapperData.APP_VERSION))
+	var latest: String = str(u_state.get("latest_version", ""))
+
+	update_status_label.text = msg
+	if st == "update_available":
+		update_status_label.add_theme_color_override("font_color", C_KUROMI_PINK)
+		settings_nav_btn.text = "  Settings  •  Update!"
+		install_update_btn.visible = true
+		install_update_btn.disabled = false
+		install_update_btn.text = "Update to v%s" % latest
+		check_update_btn.disabled = false
+		check_update_btn.text = "Re-check"
+	elif st == "downloading":
+		update_status_label.add_theme_color_override("font_color", C_LAVENDER)
+		settings_nav_btn.text = "  Settings"
+		install_update_btn.visible = true
+		install_update_btn.disabled = true
+		install_update_btn.text = "Downloading..."
+		check_update_btn.disabled = true
+	elif st == "installing":
+		update_status_label.add_theme_color_override("font_color", C_MINT)
+		install_update_btn.visible = true
+		install_update_btn.disabled = true
+		install_update_btn.text = "Restarting..."
+		check_update_btn.disabled = true
+	elif st == "checking":
+		update_status_label.add_theme_color_override("font_color", C_TEXT_MUTED)
+		check_update_btn.disabled = true
+		check_update_btn.text = "Checking..."
+	elif st == "up_to_date":
+		update_status_label.add_theme_color_override("font_color", C_MINT)
+		settings_nav_btn.text = "  Settings"
+		install_update_btn.visible = false
+		check_update_btn.disabled = false
+		check_update_btn.text = "Check for Updates"
+	elif st == "error":
+		update_status_label.add_theme_color_override("font_color", Color(1.0, 0.737, 0.459))
+		install_update_btn.visible = false
+		check_update_btn.disabled = false
+		check_update_btn.text = "Retry Check"
+	else:
+		update_status_label.add_theme_color_override("font_color", C_TEXT_MUTED)
+		settings_nav_btn.text = "  Settings"
+		install_update_btn.visible = false
+		check_update_btn.disabled = false
+		check_update_btn.text = "Check for Updates"
 
 
 func reset_draft_to_equipped() -> void:
@@ -1092,7 +1155,7 @@ func _apply_cozy_theme() -> void:
 	task_input.add_theme_color_override("font_placeholder_color", Color(0.584, 0.518, 0.690))
 	task_input.add_theme_color_override("caret_color", C_KUROMI_PINK)
 
-	for scard in [size_card, behavior_card, actions_card]:
+	for scard in [size_card, behavior_card, update_card, actions_card]:
 		var cs := StyleBoxFlat.new()
 		cs.bg_color = C_PLUM_CARD
 		cs.border_color = C_BORDER
@@ -1103,6 +1166,8 @@ func _apply_cozy_theme() -> void:
 
 	size_title.add_theme_color_override("font_color", C_TEXT_LIGHT)
 	behavior_title.add_theme_color_override("font_color", C_TEXT_LIGHT)
+	update_title.add_theme_color_override("font_color", C_TEXT_LIGHT)
+	update_status_label.add_theme_color_override("font_color", C_TEXT_MUTED)
 
 	for sbtn in [size_small_btn, size_med_btn, size_large_btn]:
 		var sn := StyleBoxFlat.new()
@@ -1126,4 +1191,6 @@ func _apply_cozy_theme() -> void:
 		chk.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
 		chk.add_theme_color_override("font_focus_color", C_TEXT_LIGHT)
 
+	_style_cozy_pill_button(check_update_btn, C_PLUM_SOFT, Color(0.31, 0.25, 0.43), C_TEXT_LIGHT, 12)
+	_style_cozy_pill_button(install_update_btn, C_KUROMI_PINK, Color(1.0, 0.67, 0.84), C_TEXT_DARK, 12)
 	_style_cozy_pill_button(quit_btn, C_ROSE_QUIT, Color(0.93, 0.50, 0.60), Color.WHITE, 12)

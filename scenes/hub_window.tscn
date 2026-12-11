@@ -371,6 +371,41 @@ text = "Gaming Mode: Auto Click-Through on Fullscreen (Shift + Right-Click for S
 layout_mode = 2
 text = "Gaming Mode: Always Click-Through"
 
+[node name="UpdateCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage"]
+layout_mode = 2
+
+[node name="UpdateVBox" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="UpdateTitle" type="Label" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard/UpdateVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Updates"
+
+[node name="UpdateStatusLabel" type="Label" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard/UpdateVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Current version: v1.0.0"
+autowrap_mode = 3
+
+[node name="UpdateRow" type="HBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard/UpdateVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CheckUpdateBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard/UpdateVBox/UpdateRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Check for Updates"
+
+[node name="InstallUpdateBtn" type="Button" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage/UpdateCard/UpdateVBox/UpdateRow"]
+visible = false
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Update Now"
+
 [node name="ActionsCard" type="PanelContainer" parent="OuterFrame/Layout/MainCard/ContentArea/SettingsPage"]
 layout_mode = 2
 
