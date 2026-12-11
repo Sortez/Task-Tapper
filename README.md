@@ -1,52 +1,27 @@
 # Task-Tapper
 
-![Task-Tapper Preview](docs/preview.png)
+A cute pixel-art Kuromi desktop companion for Windows that taps her keyboard in real time as you type and click — with unlockable outfits, matching keyboards, Gaming Mode, and gentle task check-ins.
 
-A cozy Windows desktop mascot app built with **Godot 4 (GDScript)** and a tiny **Rust global input hook** featuring 2D pixel-art Kuromi tapping a keyboard in real time as you type and click anywhere on your PC (inspired by Bongo Cat and Wuthering Waves Tappo).
+## Download & Install
 
-## Download
-
-Grab the latest standalone `Task-Tapper.exe` from **[GitHub Releases](https://github.com/Sortez/Task-Tapper/releases/latest)** — no Godot installation required.  
-Task-Tapper checks for new releases automatically and can update itself in one click from **Settings → Updates** without losing your taps, unlocks, or tasks.
+1. Go to the **[Latest Release](https://github.com/Sortez/Task-Tapper/releases/latest)** and download **`Task-Tapper.exe`**.
+2. Put it anywhere you like (e.g. your Desktop or Documents) and double-click to run — no installer needed.
+3. **Automatic updates:** Task-Tapper checks for new versions on its own. When an update is ready, just open **Settings → Updates** and click **Update** — your taps, unlocked skins, and tasks are always kept safe.
 
 ## Features
 
-- **Global Keyboard & Mouse Reactive:** Every key press and mouse click anywhere on Windows animates Kuromi's paws in real time (alternating hands by default, or split left/right).
-- **Cozy Studio Hub (Right-click Kuromi):**
-  - **Mix & Match Costumes & Keyboards:** Character sprites and keyboards are independent layers so you can combine any costume with any keyboard, or use **Auto-Match Active Costume**.
-    - **Costumes:** Classic Kuromi, Green Dinosaur, Spider-Man.
-    - **Keyboard Skins:** Classic Black & Pink, Dino Forest & Lime, Spidey Red & Blue.
-    - **Counter Decorations:** Auto-Match Active Costume plus 6 fixed chest badge themes (*Kuromi Pink*, *Dino Lime*, *Spidey Red*, *Lavender Dream*, *Midnight Gold*, *Cozy Cream*).
-  - **Tap-Goal Achievements:** Extra costumes and keyboard skins start hidden behind black silhouettes and unlock automatically as you hit tap milestones.
-- **Gaming Mode (Auto Click-Through):**
-  - Automatically detects fullscreen and borderless-fullscreen games (e.g. League of Legends) and turns Kuromi click-through so you never accidentally eat a click or drag her mid-game.
-  - Hold **`Shift + Right-Click`** over Kuromi to open Studio while Gaming Mode is active, or toggle Gaming Mode manually from **Settings** or the **System Tray**.
-- **Tasks & Check-In Reminders:**
-  - Add active tasks for **1-hour Kuromi check-ins** — when a check-in arrives, tap counting pauses until you **Extend (+1h)** or **Solve** it.
-  - With no active tasks, Kuromi checks in every **30 minutes** (*"What's next?"*) while keeping your tap counter running (suppressed automatically during Gaming Mode).
-- **Windows System Tray Icon:** Shows Kuromi in your taskbar tray — left-click to show/hide, right-click for quick access to Studio, Tasks, Gaming Mode, and Updates.
+- **Reacts to Every Tap & Click:** Kuromi taps her keyboard live as you type or click anywhere on your PC and counts your total taps.
+- **Unlockable Outfits & Keyboards:** Unlock new costumes (*Green Dinosaur*, *Spider-Man*) and matching keyboards as you hit tap milestones, then mix and match them however you like in the Studio.
+- **Custom Counter Styles:** Pick a chest counter badge style or let it automatically match your outfit.
+- **Gaming Mode:** Automatically lets your clicks pass right through Kuromi whenever you're in a fullscreen game (like League of Legends), so you never accidentally click or drag her mid-match. Hold **`Shift + Right-Click`** on Kuromi to open Studio while Gaming Mode is on.
+- **Task Check-Ins:** Add what you're working on for 1-hour check-in reminders (counting pauses until you extend or finish it), or leave it empty for a gentle 30-minute *"What's next?"* check-in.
 
 ## Controls
 
-| Action | Behavior |
+| Action | What it does |
 | --- | --- |
-| **Left-click** | Show current task & time remaining (or *"What's next?"*) |
+| **Left-click Kuromi** | See your current task and time left |
 | **Left-click & drag** | Move Kuromi anywhere on screen |
-| **Right-click** | Open Task-Tapper Studio (`Shift + Right-Click` during Gaming Mode) |
-| **Mouse wheel** | Resize Kuromi (`128 px` – `512 px`) |
-| **Tray icon** | Left-click to show/hide; right-click for menu |
-
-## Building & Releasing from Source
-
-Open `project.godot` in **Godot 4.7+** and press **F5**, or run from PowerShell:
-
-```powershell
-# Run directly from source
-godot --path .
-
-# Build standalone dist\Task-Tapper.exe
-powershell -ExecutionPolicy Bypass -File .\build.ps1
-
-# Bump version, export, commit/push, and publish a GitHub Release
-powershell -ExecutionPolicy Bypass -File .\release.ps1 -Version 1.1.0
-```
+| **Right-click Kuromi** | Open Studio (`Shift + Right-Click` in Gaming Mode) |
+| **Scroll wheel** | Make Kuromi bigger or smaller |
+| **System Tray icon** | Left-click to show/hide; right-click for quick menu |
