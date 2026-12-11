@@ -1,6 +1,6 @@
 extends Window
 
-signal customization_applied(costume_id: String, counter_deco_id: String)
+signal customization_applied(costume_id: String, keyboard_skin_id: String, counter_deco_id: String)
 signal size_selected(px: int)
 signal always_on_top_toggled(enabled: bool)
 signal alternate_hands_toggled(enabled: bool)
@@ -39,7 +39,8 @@ const C_ROSE_QUIT := Color(0.878, 0.424, 0.533, 1.0)
 @onready var main_card: PanelContainer = $OuterFrame/Layout/MainCard
 @onready var custom_page: VBoxContainer = $OuterFrame/Layout/MainCard/ContentArea/CustomPage
 @onready var preview_circle: PanelContainer = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/PreviewCircle
-@onready var preview_sprite: TextureRect = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/PreviewCircle/PreviewSprite
+@onready var preview_keyboard: TextureRect = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/PreviewCircle/PreviewRig/PreviewKeyboard
+@onready var preview_sprite: TextureRect = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/PreviewCircle/PreviewRig/PreviewSprite
 @onready var setup_title: Label = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/SetupTitle
 @onready var setup_details: Label = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/SetupDetails
 @onready var apply_custom_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/SetupInfoCol/PreviewActionRow/ApplyCustomBtn
@@ -49,7 +50,8 @@ const C_ROSE_QUIT := Color(0.878, 0.424, 0.533, 1.0)
 @onready var cat_costume_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryPillBg/CategoryBar/CatCostumeBtn
 @onready var cat_keyboard_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryPillBg/CategoryBar/CatKeyboardBtn
 @onready var cat_counter_btn: Button = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryPillBg/CategoryBar/CatCounterBtn
-@onready var category_grid: GridContainer = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryScroll/CategoryGrid
+@onready var counter_auto_section: VBoxContainer = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryScroll/CategoryContent/CounterAutoSection
+@onready var category_grid: GridContainer = $OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryScroll/CategoryContent/CategoryGrid
 
 @onready var tasks_page: VBoxContainer = $OuterFrame/Layout/MainCard/ContentArea/TasksPage
 @onready var tasks_header_card: PanelContainer = $OuterFrame/Layout/MainCard/ContentArea/TasksPage/TasksHeaderCard
@@ -86,8 +88,10 @@ var _last_card_key: String = ""
 var _rendered_task_signature: String = ""
 var _task_time_labels: Dictionary = {}
 var _equipped_costume: String = "classic"
+var _equipped_keyboard_skin: String = "match_costume"
 var _equipped_counter_deco: String = "match_costume"
 var _draft_costume: String = "classic"
+var _draft_keyboard_skin: String = "match_costume"
 var _draft_counter_deco: String = "match_costume"
 var _has_loaded_state: bool = false
 
@@ -130,7 +134,7 @@ func _ready() -> void:
 	quit_btn.pressed.connect(func(): quit_requested.emit())
 
 	apply_custom_btn.pressed.connect(func():
-		customization_applied.emit(_draft_costume, _draft_counter_deco)
+		customization_applied.emit(_draft_costume, _draft_keyboard_skin, _draft_counter_deco)
 	)
 	revert_custom_btn.pressed.connect(reset_draft_to_equipped)
 	test_tap_btn.pressed.connect(_trigger_preview_tap)
@@ -178,10 +182,12 @@ func update_state(snap: Dictionary) -> void:
 	var win_size: int = snap.get("window_size", 256)
 
 	_equipped_costume = str(snap.get("costume", "classic"))
+	_equipped_keyboard_skin = str(snap.get("keyboard_skin", "match_costume"))
 	_equipped_counter_deco = str(snap.get("counter_deco", "match_costume"))
 	if not _has_loaded_state or bool(snap.get("reset_draft", false)):
 		_has_loaded_state = true
 		_draft_costume = _equipped_costume
+		_draft_keyboard_skin = _equipped_keyboard_skin
 		_draft_counter_deco = _equipped_counter_deco
 
 	_update_summary_labels(tap_count, paused, solved)
@@ -195,6 +201,7 @@ func update_state(snap: Dictionary) -> void:
 	alt_hands_check.button_pressed = snap.get("alternate_hands", true)
 	show_counter_check.button_pressed = snap.get("show_counter", true)
 
+	_refresh_preview_keyboard()
 	_refresh_preview_sprite("idle")
 	_sync_category_cards(false)
 	update_tasks_view(snap)
@@ -203,7 +210,9 @@ func update_state(snap: Dictionary) -> void:
 
 func reset_draft_to_equipped() -> void:
 	_draft_costume = _equipped_costume
+	_draft_keyboard_skin = _equipped_keyboard_skin
 	_draft_counter_deco = _equipped_counter_deco
+	_refresh_preview_keyboard()
 	_refresh_preview_sprite("idle")
 	_update_summary_labels(
 		int(_state_snapshot.get("tap_count", 0)),
@@ -222,7 +231,7 @@ func update_live_counters(tap_count: int, paused: bool, solved: int) -> void:
 
 
 func _update_summary_labels(tap_count: int, paused: bool, solved: int) -> void:
-	var has_changes: bool = (_draft_costume != _equipped_costume) or (_draft_counter_deco != _equipped_counter_deco)
+	var has_changes: bool = (_draft_costume != _equipped_costume) or (_draft_keyboard_skin != _equipped_keyboard_skin) or (_draft_counter_deco != _equipped_counter_deco)
 
 	if paused:
 		status_label.text = "⏸ Paused for task\n%s taps" % TaskTapperData.format_count(tap_count)
@@ -231,9 +240,22 @@ func _update_summary_labels(tap_count: int, paused: bool, solved: int) -> void:
 		status_label.text = "● Counting active\n%s taps" % TaskTapperData.format_count(tap_count)
 		status_label.add_theme_color_override("font_color", C_MINT)
 
-	var c_label: String = TaskTapperData.COSTUMES.get(_draft_costume, TaskTapperData.COSTUMES["classic"])["label"]
-	var d_label: String = TaskTapperData.COUNTER_DECORATIONS.get(_draft_counter_deco, TaskTapperData.COUNTER_DECORATIONS["match_costume"])["label"]
-	var k_label: String = TaskTapperData.KEYBOARD_SKINS["default"]["label"]
+	var c_info: Dictionary = TaskTapperData.COSTUMES.get(_draft_costume, TaskTapperData.COSTUMES["classic"])
+	var c_label: String = c_info["label"]
+	var d_label: String = ""
+	if _draft_counter_deco == "match_costume":
+		var matched_id: String = str(c_info.get("default_deco", "kuromi_pink"))
+		var matched_label: String = TaskTapperData.COUNTER_DECORATIONS.get(matched_id, TaskTapperData.COUNTER_DECORATIONS["kuromi_pink"])["label"]
+		d_label = "Match Costume (%s)" % matched_label
+	else:
+		d_label = TaskTapperData.COUNTER_DECORATIONS.get(_draft_counter_deco, TaskTapperData.COUNTER_DECORATIONS["kuromi_pink"])["label"]
+	var k_label: String = ""
+	if _draft_keyboard_skin == "match_costume":
+		var matched_kb_id: String = str(c_info.get("default_keyboard", "default"))
+		var matched_kb_label: String = TaskTapperData.KEYBOARD_SKINS.get(matched_kb_id, TaskTapperData.KEYBOARD_SKINS["default"])["label"]
+		k_label = "Match Costume (%s)" % matched_kb_label
+	else:
+		k_label = TaskTapperData.KEYBOARD_SKINS.get(_draft_keyboard_skin, TaskTapperData.KEYBOARD_SKINS["default"])["label"]
 	var suffix: String = "  (unsaved preview)" if has_changes else ""
 	setup_details.text = "Costume: %s%s\nKeyboard: %s\nCounter Style: %s\nTotal Taps: %s   •   Tasks Solved: %d" % [
 		c_label, suffix, k_label, d_label, TaskTapperData.format_count(tap_count), solved
@@ -241,7 +263,7 @@ func _update_summary_labels(tap_count: int, paused: bool, solved: int) -> void:
 
 
 func _update_apply_controls() -> void:
-	var has_changes: bool = (_draft_costume != _equipped_costume) or (_draft_counter_deco != _equipped_counter_deco)
+	var has_changes: bool = (_draft_costume != _equipped_costume) or (_draft_keyboard_skin != _equipped_keyboard_skin) or (_draft_counter_deco != _equipped_counter_deco)
 	apply_custom_btn.disabled = not has_changes
 	revert_custom_btn.visible = has_changes
 	if has_changes:
@@ -256,7 +278,22 @@ func _select_draft_costume(cid: String) -> void:
 	if not TaskTapperData.COSTUMES.has(cid) or _draft_costume == cid:
 		return
 	_draft_costume = cid
+	_refresh_preview_keyboard()
 	_refresh_preview_sprite("idle")
+	_update_summary_labels(
+		int(_state_snapshot.get("tap_count", 0)),
+		bool(_state_snapshot.get("counting_paused", false)),
+		int(_state_snapshot.get("solved_tasks", 0))
+	)
+	_update_apply_controls()
+	_sync_category_cards(false)
+
+
+func _select_draft_keyboard_skin(kid: String) -> void:
+	if not TaskTapperData.KEYBOARD_SKINS.has(kid) or _draft_keyboard_skin == kid:
+		return
+	_draft_keyboard_skin = kid
+	_refresh_preview_keyboard()
 	_update_summary_labels(
 		int(_state_snapshot.get("tap_count", 0)),
 		bool(_state_snapshot.get("counting_paused", false)),
@@ -410,7 +447,7 @@ func _compute_task_signature(tasks: Array, pending_id: String) -> String:
 
 
 func _sync_category_cards(force: bool) -> void:
-	var key := "%s|%s|%s" % [_active_category, _draft_costume, _draft_counter_deco]
+	var key := "%s|%s|%s|%s" % [_active_category, _draft_costume, _draft_keyboard_skin, _draft_counter_deco]
 	if not force and key == _last_card_key:
 		return
 	_last_card_key = key
@@ -418,8 +455,12 @@ func _sync_category_cards(force: bool) -> void:
 
 
 func _rebuild_category_cards() -> void:
+	for child in counter_auto_section.get_children():
+		child.queue_free()
 	for child in category_grid.get_children():
 		child.queue_free()
+
+	counter_auto_section.visible = (_active_category == "counter" or _active_category == "keyboard")
 
 	var active_costume: String = _draft_costume
 	var active_deco: String = _draft_counter_deco
@@ -449,36 +490,48 @@ func _rebuild_category_cards() -> void:
 			category_grid.add_child(card_btn)
 
 	elif _active_category == "keyboard":
-		var kb: Dictionary = TaskTapperData.KEYBOARD_SKINS["default"]
-		var kb_btn := _make_square_item_card(kb["label"], true, Color(0.208, 0.169, 0.290, 1.0))
-		var kb_icon := Label.new()
-		kb_icon.text = "⌨"
-		kb_icon.add_theme_font_size_override("font_size", 36)
-		kb_icon.add_theme_color_override("font_color", C_TEXT_LIGHT)
-		kb_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		kb_icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		kb_icon.anchor_right = 1.0
-		kb_icon.anchor_bottom = 1.0
-		kb_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		kb_btn.get_node("InnerBg").add_child(kb_icon)
-		category_grid.add_child(kb_btn)
+		var active_kb: String = _draft_keyboard_skin
+		var is_auto_kb: bool = (active_kb == "match_costume")
+		var kb_banner := _make_auto_match_keyboard_banner(active_costume, is_auto_kb)
+		counter_auto_section.add_child(kb_banner)
+		counter_auto_section.add_child(_make_section_divider("FIXED KEYBOARDS"))
 
-		var soon_btn := _make_square_item_card("Coming Soon", false, C_PLUM_DEEP)
-		soon_btn.disabled = true
-		var soon_lbl := Label.new()
-		soon_lbl.text = "+"
-		soon_lbl.add_theme_font_size_override("font_size", 28)
-		soon_lbl.add_theme_color_override("font_color", C_TEXT_MUTED)
-		soon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		soon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		soon_lbl.anchor_right = 1.0
-		soon_lbl.anchor_bottom = 1.0
-		soon_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		soon_btn.get_node("InnerBg").add_child(soon_lbl)
-		category_grid.add_child(soon_btn)
+		for kid in TaskTapperData.KEYBOARD_SKIN_ORDER:
+			if str(kid) == "match_costume":
+				continue
+			var kb: Dictionary = TaskTapperData.KEYBOARD_SKINS[kid]
+			var is_active: bool = (str(kid) == active_kb)
+			var kb_btn := _make_square_item_card(kb["label"], is_active, Color(0.208, 0.169, 0.290, 1.0))
+
+			var kb_atlas := AtlasTexture.new()
+			kb_atlas.atlas = kb["texture"]
+			kb_atlas.region = Rect2(172, 745, 680, 210)
+			var kb_thumb := TextureRect.new()
+			kb_thumb.texture = kb_atlas
+			kb_thumb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			kb_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			kb_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			kb_thumb.anchor_right = 1.0
+			kb_thumb.anchor_bottom = 1.0
+			kb_thumb.offset_left = 10
+			kb_thumb.offset_top = 10
+			kb_thumb.offset_right = -10
+			kb_thumb.offset_bottom = -10
+			kb_thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			kb_btn.get_node("InnerBg").add_child(kb_thumb)
+
+			kb_btn.pressed.connect(func(): _select_draft_keyboard_skin(str(kid)))
+			category_grid.add_child(kb_btn)
 
 	elif _active_category == "counter":
+		var is_auto_match: bool = (active_deco == "match_costume")
+		var auto_banner := _make_auto_match_banner(active_costume, is_auto_match)
+		counter_auto_section.add_child(auto_banner)
+		counter_auto_section.add_child(_make_section_divider("FIXED STYLES"))
+
 		for did in TaskTapperData.COUNTER_DECO_ORDER:
+			if str(did) == "match_costume":
+				continue
 			var info: Dictionary = TaskTapperData.COUNTER_DECORATIONS[did]
 			var is_active: bool = (str(did) == active_deco)
 			var card_btn := _make_square_item_card(info["label"], is_active, Color(0.227, 0.180, 0.329, 1.0))
@@ -502,6 +555,231 @@ func _rebuild_category_cards() -> void:
 
 			card_btn.pressed.connect(func(): _select_draft_counter_deco(str(did)))
 			category_grid.add_child(card_btn)
+
+
+func _make_section_divider(title: String) -> HBoxContainer:
+	var sep_row := HBoxContainer.new()
+	sep_row.add_theme_constant_override("separation", 10)
+	var sep_lbl := Label.new()
+	sep_lbl.text = title
+	sep_lbl.add_theme_font_size_override("font_size", 11)
+	sep_lbl.add_theme_color_override("font_color", C_TEXT_MUTED)
+	sep_row.add_child(sep_lbl)
+	var sep_line := HSeparator.new()
+	sep_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sep_line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var line_style := StyleBoxLine.new()
+	line_style.color = C_BORDER
+	line_style.thickness = 1
+	sep_line.add_theme_stylebox_override("separator", line_style)
+	sep_row.add_child(sep_line)
+	return sep_row
+
+
+func _make_auto_match_keyboard_banner(active_costume: String, is_active: bool) -> Button:
+	var c_info: Dictionary = TaskTapperData.COSTUMES.get(active_costume, TaskTapperData.COSTUMES["classic"])
+	var c_label: String = str(c_info.get("label", "Classic Kuromi"))
+	var matched_kb: Dictionary = TaskTapperData.resolve_keyboard_skin(active_costume, "match_costume")
+	var matched_label: String = str(matched_kb.get("label", "Classic Black & Pink"))
+
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(0, 72)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.clip_contents = true
+
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = C_PLUM_CARD
+	normal.border_color = C_KUROMI_PINK if is_active else C_BORDER
+	normal.set_border_width_all(3 if is_active else 1)
+	normal.set_corner_radius_all(14)
+	if is_active:
+		normal.shadow_color = Color(1.0, 0.549, 0.776, 0.35)
+		normal.shadow_size = 6
+
+	var hover := normal.duplicate()
+	hover.bg_color = Color(0.220, 0.176, 0.306, 1.0)
+	hover.border_color = C_KUROMI_PINK if is_active else C_LAVENDER
+
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", hover)
+	btn.add_theme_stylebox_override("focus", normal)
+
+	var margin := MarginContainer.new()
+	margin.anchor_right = 1.0
+	margin.anchor_bottom = 1.0
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(margin)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+
+	var kb_atlas := AtlasTexture.new()
+	kb_atlas.atlas = matched_kb["texture"]
+	kb_atlas.region = Rect2(172, 745, 680, 210)
+	var kb_thumb := TextureRect.new()
+	kb_thumb.texture = kb_atlas
+	kb_thumb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	kb_thumb.custom_minimum_size = Vector2(76, 36)
+	kb_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	kb_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	kb_thumb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	kb_thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(kb_thumb)
+
+	var info_col := VBoxContainer.new()
+	info_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info_col.add_theme_constant_override("separation", 2)
+	info_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(info_col)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "Auto-Match Active Costume"
+	title_lbl.add_theme_font_size_override("font_size", 14)
+	title_lbl.add_theme_color_override("font_color", C_TEXT_LIGHT)
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_col.add_child(title_lbl)
+
+	var sub_lbl := Label.new()
+	sub_lbl.text = "Automatically follows your outfit — currently %s (%s)" % [matched_label, c_label]
+	sub_lbl.add_theme_font_size_override("font_size", 12)
+	sub_lbl.add_theme_color_override("font_color", C_TEXT_MUTED)
+	sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_col.add_child(sub_lbl)
+
+	var status_pill := PanelContainer.new()
+	status_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	status_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = C_KUROMI_PINK if is_active else C_PLUM_SOFT
+	pill_style.set_corner_radius_all(12)
+	pill_style.content_margin_left = 12
+	pill_style.content_margin_right = 12
+	pill_style.content_margin_top = 5
+	pill_style.content_margin_bottom = 5
+	status_pill.add_theme_stylebox_override("panel", pill_style)
+	var pill_lbl := Label.new()
+	pill_lbl.text = "Active ✓" if is_active else "Use Auto"
+	pill_lbl.add_theme_font_size_override("font_size", 12)
+	pill_lbl.add_theme_color_override("font_color", C_TEXT_DARK if is_active else C_TEXT_LIGHT)
+	pill_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_pill.add_child(pill_lbl)
+	row.add_child(status_pill)
+
+	btn.pressed.connect(func(): _select_draft_keyboard_skin("match_costume"))
+	return btn
+
+
+func _make_auto_match_banner(active_costume: String, is_active: bool) -> Button:
+	var c_info: Dictionary = TaskTapperData.COSTUMES.get(active_costume, TaskTapperData.COSTUMES["classic"])
+	var c_label: String = str(c_info.get("label", "Classic Kuromi"))
+	var matched_id: String = str(c_info.get("default_deco", "kuromi_pink"))
+	var matched_label: String = str(TaskTapperData.COUNTER_DECORATIONS.get(matched_id, TaskTapperData.COUNTER_DECORATIONS["kuromi_pink"]).get("label", "Kuromi Pink"))
+
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(0, 72)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.clip_contents = true
+
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = C_PLUM_CARD
+	normal.border_color = C_KUROMI_PINK if is_active else C_BORDER
+	normal.set_border_width_all(3 if is_active else 1)
+	normal.set_corner_radius_all(14)
+	if is_active:
+		normal.shadow_color = Color(1.0, 0.549, 0.776, 0.35)
+		normal.shadow_size = 6
+
+	var hover := normal.duplicate()
+	hover.bg_color = Color(0.220, 0.176, 0.306, 1.0)
+	hover.border_color = C_KUROMI_PINK if is_active else C_LAVENDER
+
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", hover)
+	btn.add_theme_stylebox_override("focus", normal)
+
+	var margin := MarginContainer.new()
+	margin.anchor_right = 1.0
+	margin.anchor_bottom = 1.0
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(margin)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+
+	var preview_holder := CenterContainer.new()
+	preview_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(preview_holder)
+
+	var sample_badge := PanelContainer.new()
+	sample_badge.custom_minimum_size = Vector2(68, 34)
+	sample_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sample_lbl := Label.new()
+	sample_lbl.text = "123"
+	sample_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sample_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sample_badge.add_child(sample_lbl)
+	TaskTapperData.apply_counter_badge_style(sample_badge, sample_lbl, active_costume, "match_costume", 256, false)
+	preview_holder.add_child(sample_badge)
+
+	var info_col := VBoxContainer.new()
+	info_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info_col.add_theme_constant_override("separation", 2)
+	info_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(info_col)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "Auto-Match Active Costume"
+	title_lbl.add_theme_font_size_override("font_size", 14)
+	title_lbl.add_theme_color_override("font_color", C_TEXT_LIGHT)
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_col.add_child(title_lbl)
+
+	var sub_lbl := Label.new()
+	sub_lbl.text = "Automatically follows your outfit — currently %s (%s)" % [matched_label, c_label]
+	sub_lbl.add_theme_font_size_override("font_size", 12)
+	sub_lbl.add_theme_color_override("font_color", C_TEXT_MUTED)
+	sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_col.add_child(sub_lbl)
+
+	var status_pill := PanelContainer.new()
+	status_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	status_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = C_KUROMI_PINK if is_active else C_PLUM_SOFT
+	pill_style.set_corner_radius_all(12)
+	pill_style.content_margin_left = 12
+	pill_style.content_margin_right = 12
+	pill_style.content_margin_top = 5
+	pill_style.content_margin_bottom = 5
+	status_pill.add_theme_stylebox_override("panel", pill_style)
+	var pill_lbl := Label.new()
+	pill_lbl.text = "Active ✓" if is_active else "Use Auto"
+	pill_lbl.add_theme_font_size_override("font_size", 12)
+	pill_lbl.add_theme_color_override("font_color", C_TEXT_DARK if is_active else C_TEXT_LIGHT)
+	pill_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_pill.add_child(pill_lbl)
+	row.add_child(status_pill)
+
+	btn.pressed.connect(func(): _select_draft_counter_deco("match_costume"))
+	return btn
 
 
 func _make_square_item_card(item_name: String, highlighted: bool, inner_tint: Color) -> Button:
@@ -568,6 +846,11 @@ func _trigger_preview_tap() -> void:
 	_preview_toggle = not _preview_toggle
 	_refresh_preview_sprite("right" if _preview_toggle else "left")
 	_preview_reset_timer = 0.14
+
+
+func _refresh_preview_keyboard() -> void:
+	var kb_data: Dictionary = TaskTapperData.resolve_keyboard_skin(_draft_costume, _draft_keyboard_skin)
+	preview_keyboard.texture = kb_data["texture"]
 
 
 func _refresh_preview_sprite(pose_key: String) -> void:

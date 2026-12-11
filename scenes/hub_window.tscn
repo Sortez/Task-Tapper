@@ -105,9 +105,31 @@ custom_minimum_size = Vector2(156, 156)
 layout_mode = 2
 size_flags_vertical = 4
 
-[node name="PreviewSprite" type="TextureRect" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/PreviewCircle"]
-texture_filter = 1
+[node name="PreviewRig" type="Control" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/PreviewCircle"]
 layout_mode = 2
+mouse_filter = 2
+
+[node name="PreviewKeyboard" type="TextureRect" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/PreviewCircle/PreviewRig"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PreviewSprite" type="TextureRect" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/TopSetupRow/PreviewCircle/PreviewRig"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
@@ -183,7 +205,18 @@ layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="CategoryGrid" type="GridContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryScroll"]
+[node name="CategoryContent" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="CounterAutoSection" type="VBoxContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryScroll/CategoryContent"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="CategoryGrid" type="GridContainer" parent="OuterFrame/Layout/MainCard/ContentArea/CustomPage/CategoryScroll/CategoryContent"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/h_separation = 14

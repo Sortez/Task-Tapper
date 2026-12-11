@@ -39,7 +39,9 @@ const LEFT_KEYBOARD_VKS := {
 
 enum Pose { IDLE, RIGHT_HAND, LEFT_HAND }
 
-@onready var sprite: TextureRect = $KuromiSprite
+@onready var mascot_rig: Control = $MascotRig
+@onready var keyboard_sprite: TextureRect = $MascotRig/KeyboardSprite
+@onready var sprite: TextureRect = $MascotRig/KuromiSprite
 @onready var counter_badge: PanelContainer = $CounterBadge
 @onready var counter_label: Label = $CounterBadge/CounterLabel
 @onready var tray_menu: PopupMenu = $TrayMenu
@@ -62,6 +64,7 @@ var _always_on_top: bool = true
 var _kuromi_visible: bool = true
 var _alternate_hands: bool = true
 var _costume: String = "classic"
+var _keyboard_skin: String = "match_costume"
 var _counter_deco: String = "match_costume"
 var _window_size: int = 256
 
@@ -80,9 +83,10 @@ var _did_drag: bool = false
 
 func _ready() -> void:
 	_load_settings()
+	_apply_keyboard_texture()
 	_apply_current_pose_texture()
 	_apply_badge_theme()
-	sprite.pivot_offset = size * 0.5
+	mascot_rig.pivot_offset = size * 0.5
 
 	_update_counter_ui()
 	_setup_tray_menu()
@@ -434,6 +438,11 @@ func _set_pose(pose: Pose) -> void:
 	_apply_current_pose_texture()
 
 
+func _apply_keyboard_texture() -> void:
+	var kb_data: Dictionary = TaskTapperData.resolve_keyboard_skin(_costume, _keyboard_skin)
+	keyboard_sprite.texture = kb_data["texture"]
+
+
 func _apply_current_pose_texture() -> void:
 	var set_data: Dictionary = TaskTapperData.COSTUMES.get(_costume, TaskTapperData.COSTUMES["classic"])
 	match _current_pose:
@@ -445,12 +454,17 @@ func _apply_current_pose_texture() -> void:
 			sprite.texture = set_data["left"]
 
 
-func _apply_customization(costume_id: String, deco_id: String) -> void:
+func _apply_customization(costume_id: String, keyboard_skin_id: String, deco_id: String) -> void:
 	var changed := false
 	if TaskTapperData.COSTUMES.has(costume_id) and _costume != costume_id:
 		_costume = costume_id
 		_apply_current_pose_texture()
+		_apply_keyboard_texture()
 		_update_tray_icon()
+		changed = true
+	if TaskTapperData.KEYBOARD_SKINS.has(keyboard_skin_id) and _keyboard_skin != keyboard_skin_id:
+		_keyboard_skin = keyboard_skin_id
+		_apply_keyboard_texture()
 		changed = true
 	if TaskTapperData.COUNTER_DECORATIONS.has(deco_id) and _counter_deco != deco_id:
 		_counter_deco = deco_id
@@ -465,12 +479,12 @@ func _apply_customization(costume_id: String, deco_id: String) -> void:
 
 
 func _play_tap_bounce() -> void:
-	sprite.pivot_offset = size * 0.5
+	mascot_rig.pivot_offset = size * 0.5
 	if _bounce_tween != null and _bounce_tween.is_running():
 		_bounce_tween.kill()
 	_bounce_tween = create_tween()
-	_bounce_tween.tween_property(sprite, "scale", Vector2(1.03, 0.97), 0.03)
-	_bounce_tween.tween_property(sprite, "scale", Vector2.ONE, 0.04)
+	_bounce_tween.tween_property(mascot_rig, "scale", Vector2(1.03, 0.97), 0.03)
+	_bounce_tween.tween_property(mascot_rig, "scale", Vector2.ONE, 0.04)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -551,6 +565,7 @@ func _build_state_snapshot() -> Dictionary:
 		"always_on_top": _always_on_top,
 		"alternate_hands": _alternate_hands,
 		"costume": _costume,
+		"keyboard_skin": _keyboard_skin,
 		"counter_deco": _counter_deco,
 		"window_size": _window_size,
 		"tasks": _tasks.duplicate(true),
@@ -598,7 +613,7 @@ func _resize_window(new_size: int) -> void:
 	_window_size = clamped
 	if DisplayServer.get_name() != "headless":
 		get_window().size = Vector2i(clamped, clamped)
-	sprite.pivot_offset = Vector2(clamped, clamped) * 0.5
+	mascot_rig.pivot_offset = Vector2(clamped, clamped) * 0.5
 	_apply_badge_theme()
 	_save_settings()
 	_refresh_hub_if_visible()
@@ -628,6 +643,9 @@ func _load_settings() -> void:
 
 		var saved_costume := str(cfg.get_value("ui", "costume", "classic"))
 		_costume = saved_costume if TaskTapperData.COSTUMES.has(saved_costume) else "classic"
+
+		var saved_kb := str(cfg.get_value("ui", "keyboard_skin", "match_costume"))
+		_keyboard_skin = saved_kb if TaskTapperData.KEYBOARD_SKINS.has(saved_kb) else "match_costume"
 
 		var saved_deco := str(cfg.get_value("ui", "counter_deco", "match_costume"))
 		_counter_deco = saved_deco if TaskTapperData.COUNTER_DECORATIONS.has(saved_deco) else "match_costume"
@@ -666,6 +684,7 @@ func _save_settings() -> void:
 	cfg.set_value("ui", "always_on_top", _always_on_top)
 	cfg.set_value("ui", "alternate_hands", _alternate_hands)
 	cfg.set_value("ui", "costume", _costume)
+	cfg.set_value("ui", "keyboard_skin", _keyboard_skin)
 	cfg.set_value("ui", "counter_deco", _counter_deco)
 	cfg.set_value("ui", "window_size", _window_size)
 	if DisplayServer.get_name() != "headless":

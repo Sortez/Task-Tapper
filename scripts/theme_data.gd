@@ -11,6 +11,7 @@ const COSTUMES := {
 		"right": preload("res://assets/kuromi_right_hit.png"),
 		"left": preload("res://assets/kuromi_left_hit.png"),
 		"default_deco": "kuromi_pink",
+		"default_keyboard": "default",
 	},
 	"dino": {
 		"label": "Green Dinosaur",
@@ -19,6 +20,7 @@ const COSTUMES := {
 		"right": preload("res://assets/kuromi_dino_right_hit.png"),
 		"left": preload("res://assets/kuromi_dino_left_hit.png"),
 		"default_deco": "dino_lime",
+		"default_keyboard": "dino",
 	},
 	"spiderman": {
 		"label": "Spider-Man",
@@ -27,13 +29,32 @@ const COSTUMES := {
 		"right": preload("res://assets/kuromi_spidey_right_hit.png"),
 		"left": preload("res://assets/kuromi_spidey_left_hit.png"),
 		"default_deco": "spidey_red",
+		"default_keyboard": "spiderman",
 	},
 }
 
+const KEYBOARD_SKIN_ORDER := ["default", "dino", "spiderman"]
+
 const KEYBOARD_SKINS := {
+	"match_costume": {
+		"label": "Match Costume",
+		"subtitle": "Adapts to your active outfit",
+		"texture": preload("res://assets/keyboard_classic.png"),
+	},
 	"default": {
 		"label": "Classic Black & Pink",
 		"subtitle": "Compact mechanical keys with pink & lavender accents",
+		"texture": preload("res://assets/keyboard_classic.png"),
+	},
+	"dino": {
+		"label": "Dino Forest & Lime",
+		"subtitle": "Forest green frame with pastel lime & sage keys",
+		"texture": preload("res://assets/keyboard_dino.png"),
+	},
+	"spiderman": {
+		"label": "Spidey Red & Blue",
+		"subtitle": "Hero navy deck with crimson red & cobalt blue keys",
+		"texture": preload("res://assets/keyboard_spidey.png"),
 	},
 }
 
@@ -112,6 +133,14 @@ const COUNTER_DECORATIONS := {
 		"outline": Color(1.0, 0.961, 0.976, 0.0),
 	},
 }
+
+
+static func resolve_keyboard_skin(costume_id: String, keyboard_skin_id: String) -> Dictionary:
+	if keyboard_skin_id == "match_costume" or not KEYBOARD_SKINS.has(keyboard_skin_id):
+		var c: Dictionary = COSTUMES.get(costume_id, COSTUMES["classic"])
+		var matched_id: String = str(c.get("default_keyboard", "default"))
+		return KEYBOARD_SKINS.get(matched_id, KEYBOARD_SKINS["default"])
+	return KEYBOARD_SKINS[keyboard_skin_id]
 
 
 static func resolve_deco(costume_id: String, deco_id: String) -> Dictionary:
